@@ -80,6 +80,7 @@ $GLOBALS['gp_wpdb']                  = null;
 $GLOBALS['gp_rest_response']         = null;
 $GLOBALS['gp_tags']                  = array();
 $GLOBALS['gp_users']                 = array();
+$GLOBALS['gp_post_thumbnail']        = array();
 
 /**
  * Resets in-memory WP state to a clean baseline.
@@ -119,6 +120,7 @@ function gp_reset_state(): void {
 	$GLOBALS['gp_rest_response']       = null;
 	$GLOBALS['gp_tags']                = array();
 	$GLOBALS['gp_users']               = array();
+	$GLOBALS['gp_post_thumbnail']      = array();
 
 	// Reset Content singleton so option changes take effect.
 	if ( class_exists( GopherPress\Content::class ) ) {
@@ -397,6 +399,31 @@ function get_the_author_meta( string $key, int $user_id ): string {
 function has_tag( $tag, WP_Post $post ): bool {
 	$tags = $GLOBALS['gp_post_tags'][ $post->ID ] ?? array();
 	return in_array( $tag, $tags, true );
+}
+
+// ---------------------------------------------------------------------------
+// WordPress stub functions — post thumbnails.
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true when gp_post_thumbnail[$id] is set to a non-empty URL.
+ *
+ * @param int $post_id Post ID.
+ * @return bool
+ */
+function has_post_thumbnail( int $post_id ): bool {
+	return ! empty( $GLOBALS['gp_post_thumbnail'][ $post_id ] );
+}
+
+/**
+ * Returns the thumbnail URL stored in gp_post_thumbnail[$id], or false.
+ *
+ * @param int    $post_id Post ID.
+ * @param string $size    Ignored in stub.
+ * @return string|false
+ */
+function get_the_post_thumbnail_url( int $post_id, string $size = 'post-thumbnail' ): string|false { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
+	return $GLOBALS['gp_post_thumbnail'][ $post_id ] ?? false;
 }
 
 // ---------------------------------------------------------------------------

@@ -716,7 +716,8 @@ class Content {
 		$html = wpautop( $html );
 		$body = $this->html_to_plaintext( $html, $this->get_wrap() );
 
-		$out  = $this->title_box( $post->post_title );
+		// Title as figlet h1 art.
+		$out  = Figlet::render_heading( $post->post_title, 1 ) . self::EOL;
 		$out .= self::EOL;
 		if ( '' !== $featured ) {
 			$out .= $featured;
@@ -724,6 +725,17 @@ class Content {
 		$out .= sprintf( 'By %s  |  %s  |  %s  |  ~%d min read  |  %s', $author, $date, $cat_name, $mins, $comments ) . self::EOL;
 		$out .= $this->hr() . self::EOL;
 		$out .= self::EOL;
+
+		// Featured image (post thumbnail — not embedded in post content),
+		// rendered as aalib ASCII art and placed just below the title/byline.
+		if ( has_post_thumbnail( $post->ID ) ) {
+			$thumb_url = (string) get_the_post_thumbnail_url( $post->ID, 'full' );
+			if ( '' !== $thumb_url ) {
+				$out .= trim( $this->render_image( $thumb_url, $post->post_title ) ) . self::EOL;
+				$out .= self::EOL;
+			}
+		}
+
 		$out .= $body . self::EOL;
 		$out .= self::EOL;
 		$out .= $this->hr() . self::EOL;
@@ -1025,22 +1037,24 @@ ART;
 		$text = strip_shortcodes( $html );
 
 		// HTML tables → Unicode box-drawing (before other tag processing).
+		// Wrapped in verbatim sentinels so the wordwrap pass skips them.
 		$text = preg_replace_callback(
 			'/<table[^>]*>(.*?)<\/table>/is',
 			function ( array $matches ): string {
-				return "\n\n" . $this->table_to_ascii( $matches[1] ) . "\n\n";
+				return "\n\n\x02VERBATIM\x02" . $this->table_to_ascii( $matches[1] ) . "\x02/VERBATIM\x02\n\n";
 			},
 			$text
 		) ?? $text;
 
 		// Pre blocks → fenced text (before other processing to preserve content).
+		// Wrapped in verbatim sentinels so the wordwrap pass skips them.
 		$text = preg_replace_callback(
 			'/<pre[^>]*>(.*?)<\/pre>/is',
 			static function ( array $matches ): string {
 				$code  = html_entity_decode( wp_strip_all_tags( $matches[1] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 				$code  = rtrim( $code );
 				$fence = str_repeat( '-', 40 );
-				return "\n\n" . $fence . "\n" . $code . "\n" . $fence . "\n\n";
+				return "\n\n\x02VERBATIM\x02" . $fence . "\n" . $code . "\n" . $fence . "\x02/VERBATIM\x02\n\n";
 			},
 			$text
 		) ?? $text;
@@ -1102,6 +1116,7 @@ ART;
 		) ?? $text;
 
 		// Replace images with ASCII art (falls back to [IMAGE: alt]).
+		// Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
 		$text = preg_replace_callback(
 			'/<img[^>]+>/i',
 			function ( array $matches ): string {
@@ -1114,7 +1129,7 @@ ART;
 				if ( preg_match( '/src=["\']([^"\']*)["\']/', $tag, $m ) ) {
 					$src = $m[1];
 				}
-				return $this->render_image( $src, $alt );
+				return "\n\n\x02VERBATIM\x02" . trim( $this->render_image( $src, $alt ) ) . "\x02/VERBATIM\x02\n\n";
 			},
 			$text
 		) ?? $text;
@@ -1185,6 +1200,7 @@ ART;
 		$text = preg_replace( '/<br\s*\/?>/i', "\n", $text ) ?? $text;
 
 		// Headings — rendered as figlet ASCII art (h1–h3) or underlined plain text (h4–h6).
+		// Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
 		$text = preg_replace_callback(
 			'/<h([1-6])[^>]*>(.*?)<\/h[1-6]>/is',
 			static function ( array $matches ): string {
@@ -1193,7 +1209,7 @@ ART;
 				if ( '' === $inner ) {
 					return '';
 				}
-				return "\n\n" . Figlet::render_heading( $inner, $level ) . "\n\n";
+				return "\n\n\x02VERBATIM\x02" . Figlet::render_heading( $inner, $level ) . "\x02/VERBATIM\x02\n\n";
 			},
 			$text
 		) ?? $text;
@@ -1209,14 +1225,26 @@ ART;
 		$text = preg_replace( '/\n{3,}/', "\n\n", $text ) ?? $text;
 		$text = trim( $text );
 
-		// Word-wrap each paragraph.
+		// Word-wrap each paragraph, skipping verbatim-sentinel blocks.
+		// Tables, pre/code fences, figlet art, and aalib images are wrapped in
+		// \x02VERBATIM\x02...\x02/VERBATIM\x02 sentinels earlier in this method
+		// so they land as their own "paragraph" and are never wordwrapped.
 		$paras = explode( "\n\n", $text );
 		$paras = array_map(
-			static fn( string $p ): string => wordwrap( trim( $p ), $width, "\n", true ),
+			static function ( string $p ) use ( $width ): string {
+				if ( str_contains( $p, "\x02VERBATIM\x02" ) ) {
+					return $p; // Pre-formatted block — preserve as-is.
+				}
+				return wordwrap( trim( $p ), $width, "\n", true );
+			},
 			$paras
 		);
+		$text  = implode( self::EOL . self::EOL, $paras );
 
-		return implode( self::EOL . self::EOL, $paras );
+		// Strip verbatim sentinels — content was already protected.
+		$text = str_replace( array( "\x02VERBATIM\x02", "\x02/VERBATIM\x02" ), '', $text );
+
+		return $text;
 	}
 
 	/**

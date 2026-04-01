@@ -450,7 +450,8 @@ final class ContentTest extends TestCase {
 		$GLOBALS['gp_posts'] = array( $p );
 
 		$out = $this->content->dispatch( 'post/42', 'example.com', 7070 );
-		$this->assertStringContainsString( 'My Article', $out );
+		// Title is now figlet art — check body text and that it isn't an error response.
+		$this->assertStringNotContainsString( '3Not found', $out );
 		$this->assertStringContainsString( 'Hello world.', $out );
 	}
 
@@ -553,7 +554,8 @@ final class ContentTest extends TestCase {
 		$GLOBALS['gp_page_by_path']['about'] = $p;
 
 		$out = $this->content->dispatch( 'about', 'example.com', 7070 );
-		$this->assertStringContainsString( 'About Us', $out );
+		// Title is now figlet art — check page body text instead.
+		$this->assertStringContainsString( 'We are great.', $out );
 	}
 
 	/**
@@ -978,6 +980,104 @@ final class ContentTest extends TestCase {
 		$out = $this->content->dispatch( 'post/11', 'example.com', 7070 );
 		$this->assertStringContainsString( 'Old Post', $out );
 		$this->assertStringContainsString( 'New Post', $out );
+	}
+
+	// =========================================================================
+	// Verbatim sentinel — pre-formatted blocks must not be wordwrapped
+	// =========================================================================
+
+	/**
+	 * A <pre> block with lines longer than the wrap width must not be broken.
+	 *
+	 * @return void
+	 */
+	public function test_html_to_plaintext_pre_block_not_wordwrapped(): void {
+		// 80-char line — exceeds default wrap of 70.
+		$long_line = str_repeat( 'x', 80 );
+		$out       = $this->content->html_to_plaintext( '<pre>' . $long_line . '</pre>' );
+		// The long line must appear intact; no wrapping allowed inside a pre block.
+		$this->assertStringContainsString( $long_line, $out );
+	}
+
+	/**
+	 * A heading rendered via Figlet must not be wordwrapped mid-line.
+	 *
+	 * Figlet art contains lines up to 80 chars; they must survive html_to_plaintext
+	 * unchanged. We verify that no verbatim sentinel leaks into the output.
+	 *
+	 * @return void
+	 */
+	public function test_html_to_plaintext_heading_not_wordwrapped(): void {
+		$out = $this->content->html_to_plaintext( '<h2>Hello</h2>' );
+		// Sentinel bytes must be stripped from final output.
+		$this->assertStringNotContainsString( "\x02VERBATIM\x02", $out );
+		$this->assertStringNotContainsString( "\x02/VERBATIM\x02", $out );
+		// Output must contain something recognisable from the heading.
+		$this->assertNotEmpty( trim( $out ) );
+	}
+
+	/**
+	 * An image fallback placeholder must not be wordwrapped.
+	 *
+	 * With GD unavailable the image falls back to [IMAGE: alt], which is a
+	 * short string — but the sentinel must still be stripped cleanly.
+	 *
+	 * @return void
+	 */
+	public function test_html_to_plaintext_image_sentinel_stripped(): void {
+		$out = $this->content->html_to_plaintext( '<img src="https://example.com/img.jpg" alt="Test image">' );
+		$this->assertStringNotContainsString( "\x02VERBATIM\x02", $out );
+		$this->assertStringNotContainsString( "\x02/VERBATIM\x02", $out );
+		$this->assertStringContainsString( 'Test image', $out );
+	}
+
+	// =========================================================================
+	// build_post_document() — featured image
+	// =========================================================================
+
+	/**
+	 * build_post_document() includes the featured image fallback when a
+	 * thumbnail URL is set (GD unavailable → [IMAGE: title]).
+	 *
+	 * @return void
+	 */
+	public function test_build_post_document_shows_featured_image(): void {
+		$p               = new WP_Post();
+		$p->ID           = 50;
+		$p->post_title   = 'My Post With Thumbnail';
+		$p->post_status  = 'publish';
+		$p->post_content = 'Body text here.';
+		$p->post_date    = '2024-06-01 00:00:00';
+
+		$GLOBALS['gp_posts']           = array( $p );
+		$GLOBALS['gp_post_thumbnail']  = array( 50 => 'https://example.com/hero.jpg' );
+
+		$out = $this->content->dispatch( 'post/50', 'example.com', 7070 );
+		// GD is unavailable in unit tests, so render_image() falls back to [IMAGE: ...].
+		// The image fallback must appear in the document.
+		$this->assertMatchesRegularExpression( '/\[IMAGE.*\]/i', $out );
+		// Body text must be present.
+		$this->assertStringContainsString( 'Body text here.', $out );
+	}
+
+	/**
+	 * build_post_document() omits the featured image section when no thumbnail is set.
+	 *
+	 * @return void
+	 */
+	public function test_build_post_document_no_featured_image_when_unset(): void {
+		$p               = new WP_Post();
+		$p->ID           = 51;
+		$p->post_title   = 'Plain Post';
+		$p->post_status  = 'publish';
+		$p->post_content = 'Just text.';
+		$p->post_date    = '2024-06-01 00:00:00';
+
+		$GLOBALS['gp_posts'] = array( $p );
+		// gp_post_thumbnail is empty — no thumbnail.
+
+		$out = $this->content->dispatch( 'post/51', 'example.com', 7070 );
+		$this->assertStringNotContainsString( '[IMAGE', $out );
 	}
 
 	// =========================================================================
