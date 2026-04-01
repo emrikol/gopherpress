@@ -1,8 +1,16 @@
 {
 	"name": "gopherpress/gopherpress",
 	"description": "Serve your WordPress site over the Gopher protocol (RFC 1436).",
+	"homepage": "https://github.com/emrikol/gopherpress",
 	"type": "wordpress-plugin",
 	"license": "GPL-2.0-or-later",
+	"authors": [
+		{
+			"name": "Derrick Tennant",
+			"homepage": "https://derrick.blog",
+			"role": "Developer"
+		}
+	],
 	"require": {
 		"php": ">=8.0"
 	},
