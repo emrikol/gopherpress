@@ -58,8 +58,15 @@ class Figlet {
 	// Public API
 	// -------------------------------------------------------------------------
 
+	/** Maximum column width for figlet headings (matches Gopher terminal width). */
+	private const MAX_COLS = 80;
+
 	/**
 	 * Renders a heading at a given level.
+	 *
+	 * Long headings are word-wrapped (and, if necessary, character-wrapped) to
+	 * fit within MAX_COLS columns. Each wrapped chunk is center-aligned
+	 * independently so every line sits at the visual centre of the output.
 	 *
 	 * - Level 1    : "standard" font (6 rows), bordered with '=' lines.
 	 * - Levels 2–3 : "small" font (4 rows).
@@ -76,14 +83,21 @@ class Figlet {
 		}
 
 		if ( 1 === $level ) {
-			$art = self::render( $text, 'standard' );
-			$w   = self::art_width( $art );
-			$bar = str_repeat( '=', max( $w, 1 ) );
-			return $bar . "\n" . $art . "\n" . $bar;
+			$font   = self::load_font_file( 'standard' );
+			$chunks = self::word_chunks( $text, $font );
+			$arts   = array_map( static fn( string $c ): string => self::render( $c, $font ), $chunks );
+			$max_w  = max( array_map( array( self::class, 'art_width' ), $arts ) );
+			$art    = implode( "\n", array_map( array( self::class, 'center_art' ), $arts ) );
+			$bar    = str_repeat( '=', max( $max_w, 1 ) );
+			$cbar   = str_repeat( ' ', max( 0, intdiv( self::MAX_COLS - $max_w, 2 ) ) ) . $bar;
+			return $cbar . "\n" . $art . "\n" . $cbar;
 		}
 
 		if ( $level <= 3 ) {
-			return self::render( $text, 'small' );
+			$font   = self::load_font_file( 'small' );
+			$chunks = self::word_chunks( $text, $font );
+			$arts   = array_map( static fn( string $c ): string => self::render( $c, $font ), $chunks );
+			return implode( "\n", array_map( array( self::class, 'center_art' ), $arts ) );
 		}
 
 		// h4–h6: plain text + underline.
@@ -94,6 +108,110 @@ class Figlet {
 		);
 		$under      = str_repeat( $under_char[ $level ] ?? '-', mb_strlen( $text ) );
 		return $text . "\n" . $under;
+	}
+
+	/**
+	 * Splits text into chunks that each render within MAX_COLS.
+	 *
+	 * Words are greedily packed onto a chunk (breaking at spaces). If a single
+	 * word still exceeds MAX_COLS, it is broken at the character level so no
+	 * chunk ever overflows.
+	 *
+	 * @param string                     $text Text to split.
+	 * @param string|array<string,mixed> $font Font used for width measurement.
+	 * @return string[] Non-empty text chunks, each rendering ≤ MAX_COLS wide.
+	 */
+	private static function word_chunks( string $text, $font ): array {
+		if ( self::art_width( self::render( $text, $font ) ) <= self::MAX_COLS ) {
+			return array( $text );
+		}
+
+		$words   = (array) preg_split( '/\s+/', $text, -1, PREG_SPLIT_NO_EMPTY );
+		$chunks  = array();
+		$current = '';
+
+		foreach ( $words as $word ) {
+			// Word alone exceeds MAX_COLS — split at character boundaries.
+			if ( self::art_width( self::render( $word, $font ) ) > self::MAX_COLS ) {
+				if ( '' !== $current ) {
+					$chunks[] = $current;
+					$current  = '';
+				}
+				$sub     = self::char_chunks( $word, $font );
+				$last    = (string) array_pop( $sub );
+				$chunks  = array_merge( $chunks, $sub );
+				$current = $last;
+				continue;
+			}
+
+			// Greedy pack: try adding this word to the current chunk.
+			$candidate = '' === $current ? $word : $current . ' ' . $word;
+			if ( self::art_width( self::render( $candidate, $font ) ) <= self::MAX_COLS ) {
+				$current = $candidate;
+			} else {
+				$chunks[] = $current;
+				$current  = $word;
+			}
+		}
+
+		if ( '' !== $current ) {
+			$chunks[] = $current;
+		}
+
+		return $chunks;
+	}
+
+	/**
+	 * Splits a single (wordless) string into character-level chunks, each
+	 * rendering within MAX_COLS.
+	 *
+	 * @param string                     $word Text without spaces to split.
+	 * @param string|array<string,mixed> $font Font used for width measurement.
+	 * @return string[] Character-level chunks.
+	 */
+	private static function char_chunks( string $word, $font ): array {
+		$chars   = mb_str_split( $word );
+		$chunks  = array();
+		$current = '';
+
+		foreach ( $chars as $ch ) {
+			$candidate = $current . $ch;
+			if ( '' === $current || self::art_width( self::render( $candidate, $font ) ) <= self::MAX_COLS ) {
+				$current = $candidate;
+			} else {
+				$chunks[] = $current;
+				$current  = $ch;
+			}
+		}
+
+		if ( '' !== $current ) {
+			$chunks[] = $current;
+		}
+
+		return $chunks;
+	}
+
+	/**
+	 * Center-aligns a single ASCII art block within MAX_COLS.
+	 *
+	 * Uses the block's intrinsic width (widest line) to compute a single left
+	 * padding so the whole block moves as a unit. Empty lines are left empty.
+	 *
+	 * @param string $art Multi-line art returned by render().
+	 * @return string Art with leading spaces added to each non-empty line.
+	 */
+	private static function center_art( string $art ): string {
+		$lines = explode( "\n", $art );
+		$width = max( 1, max( array_map( 'strlen', $lines ) ) );
+		$pad   = max( 0, intdiv( self::MAX_COLS - $width, 2 ) );
+		if ( 0 === $pad ) {
+			return $art;
+		}
+		$prefix = str_repeat( ' ', $pad );
+		return implode(
+			"\n",
+			array_map( static fn( string $l ): string => '' !== $l ? $prefix . $l : '', $lines )
+		);
 	}
 
 	/**
@@ -185,8 +303,7 @@ class Figlet {
 				$line = $lines[ $offset + $r ] ?? '';
 				// Strip trailing @ markers (last row has @@, others have @).
 				$line = rtrim( $line, '@' );
-				// Replace hardblank with regular space.
-				$line        = str_replace( $hardblank, ' ', $line );
+				// Keep hardblank chars intact; replaced with spaces only in final render.
 				$char_rows[] = $line;
 			}
 
@@ -538,12 +655,45 @@ class Figlet {
 	 */
 	private static array $cache = array();
 
+	// -------------------------------------------------------------------------
+	// Built-in font cache
+	// -------------------------------------------------------------------------
+
 	/**
-	 * Returns a built-in font by name, loading it on first use.
+	 * Loads a font by name from the assets/ directory, falling back to the
+	 * built-in PHP font arrays when the .flf file is not available.
 	 *
-	 * @param string $name Font name: 'standard' or 'small'.
-	 * @return array<string,mixed> Font data array.
+	 * Caches results keyed by name so the file is only parsed once.
+	 *
+	 * @param string $name Font name ('standard' or 'small').
+	 * @return array<string,mixed>|string Font data array, or font name string if
+	 *                                    the .flf file couldn't be loaded (triggers
+	 *                                    built-in fallback in render()).
 	 */
+	private static function load_font_file( string $name ): array|string {
+		$cache_key = 'file_' . $name;
+		if ( isset( self::$cache[ $cache_key ] ) ) {
+			return self::$cache[ $cache_key ];
+		}
+
+		// GOPHERPRESS_DIR is defined when running under WordPress or the CLI daemon.
+		// When running in unit tests it points to the project root.
+		$assets_dir = defined( 'GOPHERPRESS_DIR' ) ? GOPHERPRESS_DIR . 'assets/' : __DIR__ . '/../assets/';
+		$path       = $assets_dir . $name . '.flf';
+		$loaded     = self::load_flf( $path );
+
+		$result = ( false !== $loaded ) ? $loaded : $name;
+
+		self::$cache[ $cache_key ] = $result;
+		return $result;
+	}
+
+		/**
+		 * Returns a built-in font by name, loading it on first use.
+		 *
+		 * @param string $name Font name: 'standard' or 'small'.
+		 * @return array<string,mixed> Font data array.
+		 */
 	private static function get_builtin_font( string $name ): array {
 		if ( ! isset( self::$cache[ $name ] ) ) {
 			self::$cache[ $name ] = ( 'small' === $name )

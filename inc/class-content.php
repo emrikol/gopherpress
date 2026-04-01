@@ -103,9 +103,21 @@ class Content {
 	);
 
 	/**
-	 * Line wrap width for plain-text documents.
+	 * Default line wrap width for plain-text documents.
+	 * Used as the compile-time default for html_to_plaintext() and as the
+	 * fallback when the gopherpress_wrap_width option is not set.
 	 */
 	private const WRAP = 70;
+
+	/**
+	 * Returns the configured wrap width, falling back to the default.
+	 *
+	 * @return int Wrap column count (always ≥ 1).
+	 */
+	private function get_wrap(): int {
+		$val = (int) get_option( 'gopherpress_wrap_width', self::WRAP );
+		return max( 1, $val );
+	}
 
 	/**
 	 * Maximum requests before the daemon auto-restarts.
@@ -243,6 +255,7 @@ class Content {
 				array(
 					'numberposts'      => 10,
 					'post_status'      => 'publish',
+					'has_password'     => false,
 					'no_found_rows'    => true,
 					'suppress_filters' => false,
 				)
@@ -264,6 +277,7 @@ class Content {
 						'numberposts'      => 50,
 						'category'         => $cat->term_id,
 						'post_status'      => 'publish',
+						'has_password'     => false,
 						'no_found_rows'    => true,
 						'suppress_filters' => false,
 					)
@@ -275,7 +289,7 @@ class Content {
 		// Individual post by ID.
 		if ( preg_match( '/^post\/(\d+)$/', $selector, $m ) ) {
 			$post = get_post( (int) $m[1] );
-			if ( $post instanceof \WP_Post && 'publish' === $post->post_status ) {
+			if ( $post instanceof \WP_Post && 'publish' === $post->post_status && '' === $post->post_password ) {
 				return $this->build_post_document( $post, $host, $port );
 			}
 			return $this->error_response( 'Post not found.' );
@@ -310,12 +324,60 @@ class Content {
 					'year'             => $year,
 					'monthnum'         => $month,
 					'post_status'      => 'publish',
+					'has_password'     => false,
 					'no_found_rows'    => true,
 					'suppress_filters' => false,
 				)
 			);
 			$title = gmdate( 'F Y', (int) mktime( 0, 0, 0, $month, 1, $year ) );
 			return $this->build_post_list( $posts, $title, $host, $port );
+		}
+
+		// Tag list.
+		if ( 'tags' === $selector ) {
+			return $this->build_tag_menu( $host, $port );
+		}
+
+		// Posts by tag.
+		if ( preg_match( '/^tag\/([a-z0-9_-]+)$/', $selector, $m ) ) {
+			$tag   = get_term_by( 'slug', $m[1], 'post_tag' );
+			$posts = $tag instanceof \WP_Term
+				? get_posts( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts
+					array(
+						'numberposts'      => 50,
+						'tag_id'           => $tag->term_id,
+						'post_status'      => 'publish',
+						'has_password'     => false,
+						'no_found_rows'    => true,
+						'suppress_filters' => false,
+					)
+				)
+				: array();
+			return $this->build_post_list( $posts, $tag instanceof \WP_Term ? $tag->name : 'Tag', $host, $port );
+		}
+
+		// Author list.
+		if ( 'authors' === $selector ) {
+			return $this->build_author_menu( $host, $port );
+		}
+
+		// Posts by author.
+		if ( preg_match( '/^author\/([a-z0-9_-]+)$/', $selector, $m ) ) {
+			$user  = get_user_by( 'slug', $m[1] );
+			$posts = $user instanceof \WP_User
+				? get_posts( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts
+					array(
+						'numberposts'      => 50,
+						'author'           => $user->ID,
+						'post_status'      => 'publish',
+						'has_password'     => false,
+						'no_found_rows'    => true,
+						'suppress_filters' => false,
+					)
+				)
+				: array();
+			$name  = $user instanceof \WP_User ? $user->display_name : 'Author';
+			return $this->build_post_list( $posts, $name, $host, $port );
 		}
 
 		// About page.
@@ -388,6 +450,8 @@ class Content {
 		// Navigation.
 		$out .= $this->menu_line( '1', '> Recent Posts', 'recent', $host, $port );
 		$out .= $this->menu_line( '1', '> All Categories', 'categories', $host, $port );
+		$out .= $this->menu_line( '1', '> Tags', 'tags', $host, $port );
+		$out .= $this->menu_line( '1', '> Authors', 'authors', $host, $port );
 		$out .= $this->menu_line( '1', '> Archives', 'archives', $host, $port );
 		$out .= $this->menu_line( '7', '> Search', 'search', $host, $port );
 		$out .= $this->menu_line( '0', '> About This Site', 'about', $host, $port );
@@ -476,6 +540,77 @@ class Content {
 	}
 
 	/**
+	 * Builds the tag list menu.
+	 *
+	 * @param string $host Hostname.
+	 * @param int    $port Port.
+	 * @return string
+	 */
+	public function build_tag_menu( string $host, int $port ): string {
+		$tags = get_tags( array( 'hide_empty' => true ) );
+		$out  = '';
+		$out .= $this->info( $this->hr() );
+		$out .= $this->info( '  TAGS' );
+		$out .= $this->info( $this->hr() );
+		$out .= $this->info( '' );
+
+		if ( empty( $tags ) ) {
+			$out .= $this->info( '  (No tags found.)' );
+		} else {
+			foreach ( $tags as $tag ) {
+				if ( ! $tag instanceof \WP_Term ) {
+					continue;
+				}
+				$display = sprintf( '  %s  (%d posts)', $tag->name, $tag->count );
+				$out    .= $this->menu_line( '1', $display, 'tag/' . $tag->slug, $host, $port );
+			}
+		}
+
+		$out .= $this->info( '' );
+		$out .= $this->menu_line( '1', '<< Back to Root', '', $host, $port );
+		$out .= '.' . self::EOL;
+		return $out;
+	}
+
+	/**
+	 * Builds the author list menu.
+	 *
+	 * @param string $host Hostname.
+	 * @param int    $port Port.
+	 * @return string
+	 */
+	public function build_author_menu( string $host, int $port ): string {
+		$users = get_users(
+			array(
+				'who'                 => 'authors',
+				'has_published_posts' => true,
+			)
+		);
+		$out   = '';
+		$out  .= $this->info( $this->hr() );
+		$out  .= $this->info( '  AUTHORS' );
+		$out  .= $this->info( $this->hr() );
+		$out  .= $this->info( '' );
+
+		if ( empty( $users ) ) {
+			$out .= $this->info( '  (No authors found.)' );
+		} else {
+			foreach ( $users as $user ) {
+				if ( ! $user instanceof \WP_User ) {
+					continue;
+				}
+				$display = sprintf( '  %s', $user->display_name );
+				$out    .= $this->menu_line( '1', $display, 'author/' . $user->user_nicename, $host, $port );
+			}
+		}
+
+		$out .= $this->info( '' );
+		$out .= $this->menu_line( '1', '<< Back to Root', '', $host, $port );
+		$out .= '.' . self::EOL;
+		return $out;
+	}
+
+	/**
 	 * Builds the archives root menu (list of years).
 	 *
 	 * @param string $host Hostname.
@@ -486,7 +621,7 @@ class Content {
 		global $wpdb;
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$years = $wpdb->get_col( "SELECT DISTINCT YEAR(post_date) FROM {$wpdb->posts} WHERE post_status = 'publish' ORDER BY post_date DESC" );
+		$years = $wpdb->get_col( "SELECT DISTINCT YEAR(post_date) FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_password = '' ORDER BY post_date DESC" );
 
 		$out  = '';
 		$out .= $this->info( $this->hr() );
@@ -522,7 +657,7 @@ class Content {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$months = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT MONTH(post_date) AS month, COUNT(*) AS count FROM {$wpdb->posts} WHERE post_status = 'publish' AND YEAR(post_date) = %d GROUP BY MONTH(post_date) ORDER BY post_date DESC",
+				"SELECT MONTH(post_date) AS month, COUNT(*) AS count FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_password = '' AND YEAR(post_date) = %d GROUP BY MONTH(post_date) ORDER BY post_date DESC",
 				$year
 			)
 		);
@@ -579,7 +714,7 @@ class Content {
 		$html = do_blocks( $post->post_content );
 		$html = wptexturize( $html );
 		$html = wpautop( $html );
-		$body = $this->html_to_plaintext( $html );
+		$body = $this->html_to_plaintext( $html, $this->get_wrap() );
 
 		$out  = $this->title_box( $post->post_title );
 		$out .= self::EOL;
@@ -679,7 +814,7 @@ class Content {
 	public function build_about_page( string $host, int $port ): string {
 		// Look for a static "about" page first.
 		$page = get_page_by_path( 'about' );
-		if ( $page instanceof \WP_Post && 'publish' === $page->post_status ) {
+		if ( $page instanceof \WP_Post && 'publish' === $page->post_status && '' === $page->post_password ) {
 			return $this->build_post_document( $page, $host, $port );
 		}
 
@@ -690,7 +825,7 @@ class Content {
 		$out  = $this->title_box( 'About ' . $name );
 		$out .= self::EOL;
 		if ( '' !== $desc ) {
-			$out .= wordwrap( $desc, self::WRAP, self::EOL, true ) . self::EOL;
+			$out .= wordwrap( $desc, $this->get_wrap(), self::EOL, true ) . self::EOL;
 			$out .= self::EOL;
 		}
 		$out .= 'Website: ' . $url . self::EOL;
@@ -760,7 +895,7 @@ ART;
 		$out .= $this->hr( '---- ' ) . self::EOL;
 		$out .= wordwrap(
 			'The Gopher protocol was developed in 1991 by a team at the University of Minnesota, led by Mark McCahill. It was designed as a simple, menu-driven way to distribute documents across the nascent internet - before the World Wide Web had taken hold.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
@@ -770,14 +905,14 @@ ART;
 		$out .= $this->hr( '---- ' ) . self::EOL;
 		$out .= wordwrap(
 			'Gopher spread rapidly. By 1993, over 10,000 servers were running worldwide. The protocol was simple: a client sends a selector (a path string), the server responds with a menu or a document. No HTML. No CSS. No JavaScript. Just text.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
 		$out .= self::EOL;
 		$out .= wordwrap(
 			'The ecosystem flourished: Veronica indexed gopherspace like a primitive Google, and Jughead let you search individual servers. Terminal users were happy.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
@@ -787,14 +922,14 @@ ART;
 		$out .= $this->hr( '---- ' ) . self::EOL;
 		$out .= wordwrap(
 			'In February 1993, the University of Minnesota announced it might charge licensing fees for the use of Gopher server software. This sent shockwaves through the internet community.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
 		$out .= self::EOL;
 		$out .= wordwrap(
 			'CERN had just released the World Wide Web to the public domain. The contrast was stark. Developers began migrating to HTTP and HTML. Gopher\'s growth stalled. The web won.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
@@ -804,14 +939,14 @@ ART;
 		$out .= $this->hr( '---- ' ) . self::EOL;
 		$out .= wordwrap(
 			'Gopher never fully died. A dedicated community of enthusiasts still maintains hundreds of Gopher servers. The protocol is simple enough that a single developer can implement a complete server in an afternoon - or a WordPress plugin in a day.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
 		$out .= self::EOL;
 		$out .= wordwrap(
 			'You are reading this over GopherPress. Welcome to the future of 1991.',
-			self::WRAP,
+			$this->get_wrap(),
 			self::EOL,
 			true
 		) . self::EOL;
@@ -857,7 +992,7 @@ ART;
 		}
 
 		$out   = '';
-		$lines = explode( "\n", wordwrap( $text, self::WRAP, "\n", false ) );
+		$lines = explode( "\n", wordwrap( $text, $this->get_wrap(), "\n", false ) );
 		foreach ( $lines as $line ) {
 			$out .= 'i' . $line . "\t" . 'fake' . "\t" . '(NULL)' . "\t" . '0' . self::EOL;
 		}
@@ -1131,7 +1266,7 @@ ART;
 
 		// Cap column widths so the total table fits within WRAP.
 		// Total width = (ncols + 1) pipe chars + sum of (col_width + 2) per column.
-		$available  = self::WRAP - ( $ncols + 1 );
+		$available  = $this->get_wrap() - ( $ncols + 1 );
 		$max_col    = max( 3, intdiv( $available, $ncols ) );
 		$col_widths = array_map( static fn( int $w ): int => min( $w, $max_col ), $col_widths );
 
@@ -1175,7 +1310,7 @@ ART;
 	 */
 	public function title_box( string $title ): string {
 		$inner = mb_strlen( $title );
-		$width = min( self::WRAP, max( 40, $inner + 4 ) );
+		$width = min( $this->get_wrap(), max( 40, $inner + 4 ) );
 		$pad   = $this->mb_pad( $title, $width - 4 );
 		$top   = '+' . str_repeat( '-', $width - 2 ) . '+' . self::EOL;
 		$mid   = '| ' . $pad . ' |' . self::EOL;
@@ -1190,7 +1325,7 @@ ART;
 	 * @return string
 	 */
 	public function hr( string $prefix = '' ): string {
-		$len = self::WRAP - mb_strlen( $prefix );
+		$len = $this->get_wrap() - mb_strlen( $prefix );
 		return $prefix . str_repeat( '-', max( 0, $len ) );
 	}
 
@@ -1261,11 +1396,24 @@ ART;
 			return $this->image_fallback( $alt );
 		}
 
-		$art = Aalib::render( $image, self::WRAP );
+		$art = Aalib::render( $image, Aalib::MAX_COLS );
 		imagedestroy( $image );
 
 		if ( '' === $art ) {
 			return $this->image_fallback( $alt );
+		}
+
+		// Center the art block within the 80-column terminal width.
+		$lines     = explode( "\n", $art );
+		$art_width = max( 1, max( array_map( 'strlen', $lines ) ) );
+		$pad       = max( 0, intdiv( Aalib::MAX_COLS - $art_width, 2 ) );
+		if ( $pad > 0 ) {
+			$prefix = str_repeat( ' ', $pad );
+			$lines  = array_map(
+				static fn( string $l ): string => '' !== $l ? $prefix . $l : '',
+				$lines
+			);
+			$art    = implode( "\n", $lines );
 		}
 
 		$label = '' !== $alt ? $alt : basename( $src );

@@ -266,6 +266,29 @@
 			});
 	});
 
+	$('#gp-btn-save-wrap').on('click', function () {
+		const $btn = $(this);
+		const width = parseInt($('#gp-wrap-input').val(), 10);
+
+		$btn.prop('disabled', true).text(gopherpress.strings.saving);
+
+		ajaxAction('gopherpress_save_wrap_width', { width })
+			.done(function (response) {
+				if (response.success) {
+					$btn.text(gopherpress.strings.saved);
+					setTimeout(function () {
+						$btn.text('SAVE').prop('disabled', false);
+					}, 1500);
+				} else {
+					appendLog('ERROR: ' + response.message);
+					$btn.text('SAVE').prop('disabled', false);
+				}
+			})
+			.fail(function () {
+				$btn.text('SAVE').prop('disabled', false);
+			});
+	});
+
 	// -------------------------------------------------------------------------
 	// Copy button
 	// -------------------------------------------------------------------------

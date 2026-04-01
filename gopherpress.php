@@ -64,6 +64,9 @@ function gopherpress_activate(): void {
 	// Default port — preserves existing value if re-activating.
 	add_option( 'gopherpress_port', GOPHERPRESS_DEFAULT_PORT );
 
+	// Default wrap width — preserves existing value if re-activating.
+	add_option( 'gopherpress_wrap_width', 70 );
+
 	// Detect exec capability once at activation.
 	$can_exec = function_exists( 'exec' ) || function_exists( 'proc_open' );
 	update_option( 'gopherpress_can_exec', $can_exec );
@@ -124,6 +127,8 @@ add_action( 'wp_ajax_gopherpress_stop', array( GopherPress\Admin::instance(), 'a
 add_action( 'wp_ajax_gopherpress_restart', array( GopherPress\Admin::instance(), 'ajax_restart' ) );
 add_action( 'wp_ajax_gopherpress_status', array( GopherPress\Admin::instance(), 'ajax_status' ) );
 add_action( 'wp_ajax_gopherpress_save_port', array( GopherPress\Admin::instance(), 'ajax_save_port' ) );
+add_action( 'wp_ajax_gopherpress_save_ascii_filter', array( GopherPress\Admin::instance(), 'ajax_save_ascii_filter' ) );
+add_action( 'wp_ajax_gopherpress_save_wrap_width', array( GopherPress\Admin::instance(), 'ajax_save_wrap_width' ) );
 
 /**
  * Shows an admin notice when exec()/proc_open() are unavailable.

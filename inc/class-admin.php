@@ -217,6 +217,17 @@ class Admin {
 						/>
 						<button id="gp-btn-save-port" class="gp-btn"><?php esc_html_e( 'SAVE', 'gopherpress' ); ?></button>
 					</div>
+					<div class="gp-port-row">
+						<label class="gp-label" for="gp-wrap-input"><?php esc_html_e( 'Wrap width:', 'gopherpress' ); ?></label>
+						<input
+							id="gp-wrap-input"
+							class="gp-port-input"
+							type="number"
+							min="1"
+							value="<?php echo esc_attr( (string) max( 1, (int) get_option( 'gopherpress_wrap_width', 70 ) ) ); ?>"
+						/>
+						<button id="gp-btn-save-wrap" class="gp-btn"><?php esc_html_e( 'SAVE', 'gopherpress' ); ?></button>
+					</div>
 				</div>
 
 				<?php /* ── Gopher hole animation (hidden until Start) ── */ ?>
@@ -347,6 +358,52 @@ class Admin {
 				'message' => $ok
 					? sprintf( 'Port saved: %d', $port )
 					: sprintf( 'Invalid port: %d. Must be 1024–65535.', $port ),
+			)
+		);
+	}
+
+	/**
+	 * AJAX: save the ASCII filter toggle.
+	 *
+	 * @return void
+	 */
+	public function ajax_save_ascii_filter(): void {
+		$this->verify_request();
+		$enabled = ! empty( $_POST['enabled'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		update_option( 'gopherpress_ascii_filter', $enabled ? 1 : 0, false );
+		wp_send_json(
+			array(
+				'success' => true,
+				'enabled' => $enabled,
+				'message' => $enabled
+					? '7-bit ASCII filter enabled.'
+					: 'ASCII filter disabled — serving UTF-8.',
+			)
+		);
+	}
+
+	/**
+	 * AJAX: save the text wrap width.
+	 *
+	 * @return void
+	 */
+	public function ajax_save_wrap_width(): void {
+		$this->verify_request();
+		$width = isset( $_POST['width'] ) ? (int) $_POST['width'] : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( $width < 1 ) {
+			wp_send_json(
+				array(
+					'success' => false,
+					'message' => sprintf( 'Invalid wrap width: %d. Must be a positive integer.', $width ),
+				)
+			);
+		}
+		update_option( 'gopherpress_wrap_width', $width, false );
+		wp_send_json(
+			array(
+				'success' => true,
+				'width'   => $width,
+				'message' => sprintf( 'Wrap width saved: %d', $width ),
 			)
 		);
 	}

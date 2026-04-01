@@ -122,6 +122,47 @@ namespace {
 		}
 	}
 
+	if ( ! function_exists( 'check_ajax_referer' ) ) {
+		/**
+		 * Stub check_ajax_referer — always succeeds in tests.
+		 *
+		 * @param string $action Nonce action.
+		 * @param string $query_arg POST key holding the nonce.
+		 * @return int|false Nonce tick (1 or 2) or false.
+		 */
+		function check_ajax_referer( string $action, string $query_arg = '' ): int|false {
+			return 1;
+		}
+	}
+
+	if ( ! function_exists( 'wp_send_json' ) ) {
+		/**
+		 * Stub wp_send_json — records data and throws to stop execution.
+		 *
+		 * @param mixed $response Response data.
+		 * @param int   $status_code HTTP status (unused in tests).
+		 * @return never
+		 */
+		function wp_send_json( mixed $response, int $status_code = 200 ): never {
+			$GLOBALS['gp_json_response'] = $response;
+			throw new \RuntimeException( 'wp_send_json called' );
+		}
+	}
+
+	if ( ! function_exists( 'wp_send_json_error' ) ) {
+		/**
+		 * Stub wp_send_json_error — records data and throws to stop execution.
+		 *
+		 * @param mixed $data        Error data.
+		 * @param int   $status_code HTTP status (unused in tests).
+		 * @return never
+		 */
+		function wp_send_json_error( mixed $data = null, int $status_code = 0 ): never {
+			$GLOBALS['gp_json_response'] = array( 'success' => false, 'data' => $data );
+			throw new \RuntimeException( 'wp_send_json_error called: ' . $status_code );
+		}
+	}
+
 	// Load Daemon then Admin (Admin depends on Daemon).
 	if ( ! class_exists( 'GopherPress\\Daemon' ) ) {
 		require_once GOPHERPRESS_DIR . 'inc/class-daemon.php';
@@ -433,6 +474,165 @@ namespace GopherPress\Tests {
 
 			$caps = array_column( $GLOBALS['gp_menu_pages'], 'capability' );
 			$this->assertContains( 'manage_options', $caps );
+		}
+
+		// =========================================================================
+		// AJAX handlers
+		// =========================================================================
+
+		/**
+		 * Helper: invoke an AJAX method and capture the JSON response.
+		 *
+		 * Because wp_send_json() throws to stop execution, we catch the exception
+		 * and return whatever was stored in $GLOBALS['gp_json_response'].
+		 *
+		 * @param string  $method  Public method name on Admin.
+		 * @param mixed[] $post    Optional $_POST entries to set.
+		 * @return mixed Captured JSON response data.
+		 */
+		private function call_ajax( string $method, array $post = array() ): mixed {
+			$GLOBALS['gp_json_response'] = null;
+			$GLOBALS['gp_current_user_can'] = true;
+			$_POST = $post;
+
+			try {
+				Admin::instance()->$method();
+			} catch ( \RuntimeException $e ) {
+				// Expected — wp_send_json stub throws to halt execution.
+			}
+
+			return $GLOBALS['gp_json_response'];
+		}
+
+		/**
+		 * ajax_status() returns a response array with a 'running' key.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_status_returns_running_key(): void {
+			$response = $this->call_ajax( 'ajax_status' );
+			$this->assertIsArray( $response );
+			$this->assertArrayHasKey( 'running', $response );
+		}
+
+		/**
+		 * ajax_save_port() returns success for a valid port (1024–65535).
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_port_valid_port_returns_success(): void {
+			$response = $this->call_ajax( 'ajax_save_port', array( 'port' => '8080' ) );
+			$this->assertIsArray( $response );
+			$this->assertTrue( $response['success'] );
+			$this->assertSame( 8080, $response['port'] );
+		}
+
+		/**
+		 * ajax_save_port() returns failure for port 0 (out of range).
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_port_invalid_port_returns_failure(): void {
+			$response = $this->call_ajax( 'ajax_save_port', array( 'port' => '80' ) );
+			$this->assertIsArray( $response );
+			$this->assertFalse( $response['success'] );
+			$this->assertStringContainsString( 'Invalid port', $response['message'] );
+		}
+
+		/**
+		 * ajax_save_port() returns failure when port is missing from POST.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_port_missing_port_returns_failure(): void {
+			$response = $this->call_ajax( 'ajax_save_port', array() );
+			$this->assertIsArray( $response );
+			$this->assertFalse( $response['success'] );
+		}
+
+		/**
+		 * ajax_save_wrap_width() returns success for a valid positive integer.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_wrap_width_valid_returns_success(): void {
+			$response = $this->call_ajax( 'ajax_save_wrap_width', array( 'width' => '76' ) );
+			$this->assertIsArray( $response );
+			$this->assertTrue( $response['success'] );
+			$this->assertSame( 76, $response['width'] );
+		}
+
+		/**
+		 * ajax_save_wrap_width() persists the value to the option.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_wrap_width_persists_option(): void {
+			$this->call_ajax( 'ajax_save_wrap_width', array( 'width' => '80' ) );
+			$this->assertSame( 80, (int) ( $GLOBALS['gp_options']['gopherpress_wrap_width'] ?? null ) );
+		}
+
+		/**
+		 * ajax_save_wrap_width() returns failure for zero.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_wrap_width_zero_returns_failure(): void {
+			$response = $this->call_ajax( 'ajax_save_wrap_width', array( 'width' => '0' ) );
+			$this->assertIsArray( $response );
+			$this->assertFalse( $response['success'] );
+			$this->assertStringContainsString( 'Invalid', $response['message'] );
+		}
+
+		/**
+		 * ajax_save_wrap_width() returns failure when width is absent from POST.
+		 *
+		 * @return void
+		 */
+		public function test_ajax_save_wrap_width_missing_returns_failure(): void {
+			$response = $this->call_ajax( 'ajax_save_wrap_width', array() );
+			$this->assertIsArray( $response );
+			$this->assertFalse( $response['success'] );
+		}
+
+		/**
+		 * verify_request() sends a 403 error when user lacks manage_options.
+		 *
+		 * @return void
+		 */
+		public function test_verify_request_rejects_unauthorized_user(): void {
+			$GLOBALS['gp_json_response'] = null;
+			$GLOBALS['gp_current_user_can'] = false;
+
+			try {
+				Admin::instance()->ajax_status();
+			} catch ( \RuntimeException $e ) {
+				// Expected from wp_send_json_error.
+			}
+
+			$response = $GLOBALS['gp_json_response'];
+			$this->assertIsArray( $response );
+			$this->assertFalse( $response['success'] );
+		}
+
+		// =========================================================================
+		// get_banner() — accessible via reflection
+		// =========================================================================
+
+		/**
+		 * get_banner() returns a non-empty string containing site name text.
+		 *
+		 * @return void
+		 */
+		public function test_get_banner_returns_non_empty_string(): void {
+			$method = new ReflectionMethod( Admin::class, 'get_banner' );
+			$method->setAccessible( true );
+			$banner = $method->invoke( Admin::instance() );
+
+			$this->assertIsString( $banner );
+			$this->assertNotEmpty( $banner );
+			// The banner wraps the site name rendered via Figlet.
+			$this->assertStringContainsString( "\n", $banner );
 		}
 	}
 }

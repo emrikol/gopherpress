@@ -215,7 +215,7 @@ class Daemon {
 		if ( $port < 1024 || $port > 65535 ) {
 			return false;
 		}
-		update_option( 'gopherpress_port', $port );
+		update_option( 'gopherpress_port', $port, false );
 		return true;
 	}
 

@@ -390,4 +390,92 @@ final class AalibTest extends TestCase {
 		$result = Aalib::resolve_path( 'https://external.example.org/some/image.jpg' );
 		$this->assertFalse( $result );
 	}
+
+	// =========================================================================
+	// load_image() — file loading
+	// =========================================================================
+
+	/**
+	 * load_image() returns false when the file does not exist.
+	 *
+	 * @return void
+	 */
+	public function test_load_image_returns_false_for_missing_file(): void {
+		$this->assertFalse( Aalib::load_image( '/nonexistent/path/image.png' ) );
+	}
+
+	/**
+	 * load_image() returns false when the file is not a valid image.
+	 *
+	 * @return void
+	 */
+	public function test_load_image_returns_false_for_invalid_image(): void {
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_img_' );
+		file_put_contents( $tmp, 'this is not an image' );
+		$result = Aalib::load_image( $tmp );
+		unlink( $tmp );
+		$this->assertFalse( $result );
+	}
+
+	/**
+	 * load_image() returns a GdImage for a valid PNG file.
+	 *
+	 * @return void
+	 */
+	public function test_load_image_loads_png(): void {
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_img_' ) . '.png';
+		$img = imagecreatetruecolor( 4, 4 );
+		$this->assertInstanceOf( \GdImage::class, $img );
+		imagepng( $img, $tmp );
+		imagedestroy( $img );
+
+		$loaded = Aalib::load_image( $tmp );
+		unlink( $tmp );
+
+		$this->assertInstanceOf( \GdImage::class, $loaded );
+		if ( $loaded instanceof \GdImage ) {
+			imagedestroy( $loaded );
+		}
+	}
+
+	/**
+	 * load_image() returns a GdImage for a valid JPEG file.
+	 *
+	 * @return void
+	 */
+	public function test_load_image_loads_jpeg(): void {
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_img_' ) . '.jpg';
+		$img = imagecreatetruecolor( 4, 4 );
+		$this->assertInstanceOf( \GdImage::class, $img );
+		imagejpeg( $img, $tmp );
+		imagedestroy( $img );
+
+		$loaded = Aalib::load_image( $tmp );
+		unlink( $tmp );
+
+		$this->assertInstanceOf( \GdImage::class, $loaded );
+		if ( $loaded instanceof \GdImage ) {
+			imagedestroy( $loaded );
+		}
+	}
+
+	/**
+	 * load_image() returns false for an unsupported format (e.g. BMP).
+	 *
+	 * Create a file whose header bytes look like a BMP (which GD/getimagesize
+	 * will recognise as IMAGETYPE_BMP = 6) but is not JPEG/PNG/GIF/WEBP.
+	 *
+	 * @return void
+	 */
+	public function test_load_image_returns_false_for_unsupported_type(): void {
+		// BMP magic bytes: 'BM' followed by minimal header so getimagesize detects it.
+		$bmp_header = "BM" . pack( 'V', 58 ) . "\x00\x00\x00\x00" . pack( 'V', 54 ) .
+			pack( 'V', 40 ) . pack( 'V', 1 ) . pack( 'V', 1 ) .
+			pack( 'v', 1 ) . pack( 'v', 24 ) . str_repeat( "\x00", 24 ) . "\xff\xff\xff";
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_img_' ) . '.bmp';
+		file_put_contents( $tmp, $bmp_header );
+		$result = Aalib::load_image( $tmp );
+		unlink( $tmp );
+		$this->assertFalse( $result );
+	}
 }

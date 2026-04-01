@@ -33,9 +33,9 @@ final class FigletTest extends TestCase {
 	public function test_render_heading_h1_has_bars_and_art(): void {
 		$out = Figlet::render_heading( 'HI', 1 );
 		$lines = explode( "\n", $out );
-		// First and last lines must be all "=".
-		$this->assertMatchesRegularExpression( '/^=+$/', $lines[0], 'Top bar must be "=" chars' );
-		$this->assertMatchesRegularExpression( '/^=+$/', $lines[ count( $lines ) - 1 ], 'Bottom bar must be "=" chars' );
+		// First and last lines must be all "=" (possibly with centering spaces).
+		$this->assertMatchesRegularExpression( '/^\s*=+\s*$/', $lines[0], 'Top bar must be "=" chars' );
+		$this->assertMatchesRegularExpression( '/^\s*=+\s*$/', $lines[ count( $lines ) - 1 ], 'Bottom bar must be "=" chars' );
 		// At least 3 lines: top bar, at least one art line, bottom bar.
 		$this->assertGreaterThan( 2, count( $lines ) );
 	}
@@ -293,6 +293,121 @@ final class FigletTest extends TestCase {
 		$this->assertNotSame( $upper, $lower, 'Mixed-case font should differ for upper vs lower input' );
 	}
 
+	// =========================================================================
+	// load_flf() — error paths and smushmode branches
+	// =========================================================================
+
+	/**
+	 * load_flf() returns false for a file that is not a valid FLF (bad magic line).
+	 *
+	 * @return void
+	 */
+	public function test_load_flf_returns_false_for_invalid_magic(): void {
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_flf_' ) . '.flf';
+		file_put_contents( $tmp, "not a figlet font\nsome data\n" );
+		$this->assertFalse( Figlet::load_flf( $tmp ) );
+		unlink( $tmp );
+	}
+
+	/**
+	 * load_flf() returns false when height is 0.
+	 *
+	 * @return void
+	 */
+	public function test_load_flf_returns_false_for_zero_height(): void {
+		// Craft a header that parses but has height=0.
+		$tmp = tempnam( sys_get_temp_dir(), 'gp_flf_' ) . '.flf';
+		file_put_contents( $tmp, "flf2a\$ 0 0 10 0 0\n" );
+		$this->assertFalse( Figlet::load_flf( $tmp ) );
+		unlink( $tmp );
+	}
+
+	/**
+	 * load_flf() with old_layout = 0 sets SM_KERN (64) smushmode.
+	 *
+	 * @return void
+	 */
+	public function test_load_flf_old_layout_zero_sets_kern(): void {
+		// Minimal 1-row FLF with old_layout=0 and no full_layout field.
+		$tmp  = tempnam( sys_get_temp_dir(), 'gp_flf_' ) . '.flf';
+		$rows = '';
+		for ( $ord = 32; $ord <= 126; $ord++ ) {
+			$rows .= "x@@\n";
+		}
+		file_put_contents( $tmp, "flf2a\$ 1 1 2 0 0\n" . $rows );
+		$font = Figlet::load_flf( $tmp );
+		unlink( $tmp );
+
+		$this->assertIsArray( $font );
+		$this->assertSame( 64, $font['smushmode'] ); // SM_KERN = 64.
+	}
+
+	/**
+	 * load_flf() with old_layout < 0 sets smushmode = 0 (full overlap).
+	 *
+	 * @return void
+	 */
+	public function test_load_flf_negative_old_layout_sets_zero_smushmode(): void {
+		$tmp  = tempnam( sys_get_temp_dir(), 'gp_flf_' ) . '.flf';
+		$rows = '';
+		for ( $ord = 32; $ord <= 126; $ord++ ) {
+			$rows .= "x@@\n";
+		}
+		file_put_contents( $tmp, "flf2a\$ 1 1 2 -1 0\n" . $rows );
+		$font = Figlet::load_flf( $tmp );
+		unlink( $tmp );
+
+		$this->assertIsArray( $font );
+		$this->assertSame( 0, $font['smushmode'] );
+	}
+
+	/**
+	 * load_flf() with positive old_layout sets (old_layout & 31) | SM_SMUSH.
+	 *
+	 * @return void
+	 */
+	public function test_load_flf_positive_old_layout_sets_smush_flags(): void {
+		$tmp  = tempnam( sys_get_temp_dir(), 'gp_flf_' ) . '.flf';
+		$rows = '';
+		for ( $ord = 32; $ord <= 126; $ord++ ) {
+			$rows .= "x@@\n";
+		}
+		// old_layout = 1 → smushmode = (1 & 31) | 128 = 129.
+		file_put_contents( $tmp, "flf2a\$ 1 1 2 1 0\n" . $rows );
+		$font = Figlet::load_flf( $tmp );
+		unlink( $tmp );
+
+		$this->assertIsArray( $font );
+		$this->assertSame( 129, $font['smushmode'] ); // 1 | SM_SMUSH(128).
+	}
+
+	// =========================================================================
+	// render() — character fallback
+	// =========================================================================
+
+	/**
+	 * render() falls back to '?' for a character not in the font, and to space
+	 * if '?' is also absent.  Use a minimal font missing most characters to
+	 * trigger the fallback code path.
+	 *
+	 * @return void
+	 */
+	public function test_render_fallback_for_missing_character(): void {
+		// Build a minimal font array that only has ' ' (space).
+		$font = array(
+			'height'    => 1,
+			'hardblank' => '$',
+			'smushmode' => 64, // SM_KERN.
+			'chars'     => array(
+				' ' => array( '  ' ),
+				'?' => array( '??' ),
+			),
+		);
+		// 'A' is not in the font — should fall back to '?'.
+		$out = Figlet::render( 'A', $font );
+		$this->assertStringContainsString( '?', $out, 'Missing char must fall back to ?' );
+	}
+
 	/**
 	 * Smushing produces more compact output than the built-in no-smush font
 	 * for the same input.
@@ -319,5 +434,47 @@ final class FigletTest extends TestCase {
 		foreach ( $lines as $line ) {
 			$this->assertSame( rtrim( $line ), $line, 'No trailing whitespace on any line' );
 		}
+	}
+
+	// =========================================================================
+	// Pixel-perfect smushing — hardblank preservation regression tests
+	// =========================================================================
+
+	/**
+	 * Word-space before a letter: leading spaces must match system figlet.
+	 *
+	 * System figlet (small font): " S" → "  ___\n / __|\n \\__ \\\n |___/"
+	 * Before hardblank fix the PHP renderer produced only 1 leading space.
+	 *
+	 * @return void
+	 */
+	public function test_small_font_space_then_letter_leading_spaces(): void {
+		$font = Figlet::load_flf( GOPHERPRESS_DIR . 'assets/small.flf' );
+		$this->assertIsArray( $font );
+		$out   = Figlet::render( ' S', $font );
+		$lines = explode( "\n", $out );
+		// First art line must start with exactly two spaces (matches system figlet).
+		$this->assertStringStartsWith( '  ', $lines[0], 'Space glyph must contribute 2 leading spaces before S' );
+	}
+
+	/**
+	 * "Test" rendered with small font matches the expected system figlet output.
+	 *
+	 * Expected (trimmed per line, verified against `figlet -f small Test`):
+	 *   _____       _
+	 *  |_   _|__ __| |_
+	 *    | |/ -_|_-<  _|
+	 *    |_|\___/__/\__|
+	 *
+	 * @return void
+	 */
+	public function test_small_font_test_string_matches_system_figlet(): void {
+		$font = Figlet::load_flf( GOPHERPRESS_DIR . 'assets/small.flf' );
+		$this->assertIsArray( $font );
+		$out = Figlet::render( 'Test', $font );
+		// Spot-check key substrings that distinguish correct smushing.
+		$this->assertStringContainsString( '_____', $out, 'T cap row must appear' );
+		$this->assertStringContainsString( '|_   _|', $out, 'T+e smush row must appear' );
+		$this->assertStringContainsString( '\___/__/', $out, 'bottom row must appear' );
 	}
 }

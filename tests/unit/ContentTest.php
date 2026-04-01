@@ -19,6 +19,7 @@ use GopherPress\Content;
 use PHPUnit\Framework\TestCase;
 use WP_Post;
 use WP_Term;
+use WP_User;
 
 /**
  * Tests for GopherPress\Content.
@@ -99,6 +100,60 @@ final class ContentTest extends TestCase {
 		foreach ( $lines as $l ) {
 			$this->assertStringStartsWith( 'i', $l );
 		}
+	}
+
+	// =========================================================================
+	// get_wrap() / wrap width option
+	// =========================================================================
+
+	/**
+	 * get_wrap() returns 70 when no option is set (default).
+	 *
+	 * @return void
+	 */
+	public function test_get_wrap_defaults_to_70(): void {
+		$method = new \ReflectionMethod( Content::class, 'get_wrap' );
+		$method->setAccessible( true );
+		$this->assertSame( 70, $method->invoke( $this->content ) );
+	}
+
+	/**
+	 * get_wrap() reads the gopherpress_wrap_width option.
+	 *
+	 * @return void
+	 */
+	public function test_get_wrap_reads_option(): void {
+		$GLOBALS['gp_options']['gopherpress_wrap_width'] = 80;
+		$method = new \ReflectionMethod( Content::class, 'get_wrap' );
+		$method->setAccessible( true );
+		$this->assertSame( 80, $method->invoke( $this->content ) );
+	}
+
+	/**
+	 * get_wrap() clamps values below 1 to 1.
+	 *
+	 * @return void
+	 */
+	public function test_get_wrap_clamps_zero_to_one(): void {
+		$GLOBALS['gp_options']['gopherpress_wrap_width'] = 0;
+		$method = new \ReflectionMethod( Content::class, 'get_wrap' );
+		$method->setAccessible( true );
+		$this->assertSame( 1, $method->invoke( $this->content ) );
+	}
+
+	/**
+	 * info() respects a custom wrap width from the option.
+	 *
+	 * With wrap=20, 3 words of 8 chars exceed the limit and must split.
+	 *
+	 * @return void
+	 */
+	public function test_info_wraps_at_custom_width(): void {
+		$GLOBALS['gp_options']['gopherpress_wrap_width'] = 20;
+		// "longlong longlong longlong" = 26 chars — must split at width 20.
+		$out   = $this->content->info( 'longlong longlong longlong' );
+		$lines = explode( "\r\n", rtrim( $out, "\r\n" ) );
+		$this->assertGreaterThan( 1, count( $lines ), 'Expected multiple lines at wrap=20' );
 	}
 
 	/**
@@ -926,6 +981,135 @@ final class ContentTest extends TestCase {
 	}
 
 	// =========================================================================
+	// Tags
+	// =========================================================================
+
+	/**
+	 * dispatch('tags') returns a menu containing the tag name.
+	 *
+	 * @return void
+	 */
+	public function test_tags_selector_returns_tag_menu(): void {
+		$tag           = new WP_Term();
+		$tag->term_id  = 7;
+		$tag->name     = 'PHP';
+		$tag->slug     = 'php';
+		$tag->count    = 4;
+		$tag->taxonomy = 'post_tag';
+
+		$GLOBALS['gp_tags'] = array( $tag );
+
+		$out = $this->content->dispatch( 'tags', 'example.com', 7070 );
+		$this->assertStringContainsString( 'PHP', $out );
+	}
+
+	/**
+	 * dispatch('tag/php') returns the post list for that tag.
+	 *
+	 * @return void
+	 */
+	public function test_tag_by_slug_returns_post_list(): void {
+		$tag           = new WP_Term();
+		$tag->term_id  = 7;
+		$tag->name     = 'PHP';
+		$tag->slug     = 'php';
+		$tag->count    = 1;
+		$tag->taxonomy = 'post_tag';
+
+		$p              = new WP_Post();
+		$p->ID          = 20;
+		$p->post_title  = 'PHP is great';
+		$p->post_status = 'publish';
+		$p->post_date   = '2024-06-01 00:00:00';
+		$p->post_author = 1;
+
+		$GLOBALS['gp_tags']      = array( $tag );
+		$GLOBALS['gp_posts']     = array( $p );
+		$GLOBALS['gp_post_tags'] = array( 20 => array( 7 ) );
+
+		$out = $this->content->dispatch( 'tag/php', 'example.com', 7070 );
+		$this->assertStringContainsString( 'PHP is great', $out );
+	}
+
+	/**
+	 * dispatch('tags') with no gp_tags shows "(No tags found.)".
+	 *
+	 * @return void
+	 */
+	public function test_tags_selector_empty(): void {
+		$out = $this->content->dispatch( 'tags', 'example.com', 7070 );
+		$this->assertStringContainsString( 'No tags found', $out );
+	}
+
+	/**
+	 * dispatch('tag/nonexistent') returns an empty post list.
+	 *
+	 * @return void
+	 */
+	public function test_unknown_tag_slug_returns_empty_list(): void {
+		$out = $this->content->dispatch( 'tag/nonexistent', 'example.com', 7070 );
+		$this->assertStringContainsString( 'No posts found', $out );
+	}
+
+	// =========================================================================
+	// Authors
+	// =========================================================================
+
+	/**
+	 * dispatch('authors') returns a menu with the author display name.
+	 *
+	 * @return void
+	 */
+	public function test_authors_selector_returns_author_menu(): void {
+		$user                 = new WP_User();
+		$user->ID             = 1;
+		$user->display_name   = 'Jane Doe';
+		$user->user_nicename  = 'jane';
+		$user->user_login     = 'jane';
+
+		$GLOBALS['gp_users'] = array( $user );
+
+		$out = $this->content->dispatch( 'authors', 'example.com', 7070 );
+		$this->assertStringContainsString( 'Jane Doe', $out );
+	}
+
+	/**
+	 * dispatch('author/jane') returns the post list for that author.
+	 *
+	 * @return void
+	 */
+	public function test_author_by_nicename_returns_post_list(): void {
+		$user                 = new WP_User();
+		$user->ID             = 2;
+		$user->display_name   = 'Jane Doe';
+		$user->user_nicename  = 'jane';
+		$user->user_login     = 'jane';
+
+		$p              = new WP_Post();
+		$p->ID          = 30;
+		$p->post_title  = 'Jane\'s First Post';
+		$p->post_status = 'publish';
+		$p->post_date   = '2024-07-01 00:00:00';
+		$p->post_author = 2;
+
+		$GLOBALS['gp_users'] = array( $user );
+		$GLOBALS['gp_posts'] = array( $p );
+
+		$out = $this->content->dispatch( 'author/jane', 'example.com', 7070 );
+		$this->assertStringContainsString( "Jane's First Post", $out );
+	}
+
+	/**
+	 * dispatch('authors') with no gp_users shows "(No authors found.)".
+	 *
+	 * @return void
+	 */
+	public function test_authors_selector_empty(): void {
+		$out = $this->content->dispatch( 'authors', 'example.com', 7070 );
+		$this->assertStringContainsString( 'No authors found', $out );
+	}
+
+	// =========================================================================
 	// MAX_REQUESTS constant
 	// =========================================================================
 
@@ -1086,5 +1270,77 @@ final class ContentTest extends TestCase {
 		$out = $this->content->build_search_results( 'test', 'host.test', 7070 );
 		$this->assertStringContainsString( 'No results found.', $out );
 		$this->assertStringEndsWith( ".\r\n", $out );
+	}
+
+	// =========================================================================
+	// html_to_plaintext() — audio/embed no-src fallbacks
+	// =========================================================================
+
+	// =========================================================================
+	// Post-password protection — public endpoint must not leak gated content
+	// =========================================================================
+
+	/**
+	 * A password-protected post returns an error response, not the post body.
+	 *
+	 * @return void
+	 */
+	public function test_password_protected_post_returns_error(): void {
+		$p                = new WP_Post();
+		$p->ID            = 99;
+		$p->post_title    = 'Secret Post';
+		$p->post_status   = 'publish';
+		$p->post_password = 'hunter2';
+		$p->post_content  = 'This is private content.';
+		$p->post_date     = '2024-01-01 00:00:00';
+
+		$GLOBALS['gp_posts'] = array( $p );
+
+		$out = $this->content->dispatch( 'post/99', 'example.com', 7070 );
+		$this->assertStringNotContainsString( 'This is private content.', $out );
+		$this->assertStringNotContainsString( 'Secret Post', $out );
+	}
+
+	/**
+	 * A password-protected post does not appear in the recent-posts list.
+	 *
+	 * @return void
+	 */
+	public function test_password_protected_post_excluded_from_recent(): void {
+		$p                = new WP_Post();
+		$p->ID            = 100;
+		$p->post_title    = 'Hidden From Lists';
+		$p->post_status   = 'publish';
+		$p->post_password = 's3cr3t';
+		$p->post_date     = '2024-06-01 00:00:00';
+
+		$GLOBALS['gp_posts'] = array( $p );
+
+		$out = $this->content->dispatch( 'recent', 'example.com', 7070 );
+		$this->assertStringNotContainsString( 'Hidden From Lists', $out );
+	}
+
+	// =========================================================================
+	// html_to_plaintext() — audio/embed no-src fallbacks
+	// =========================================================================
+
+	/**
+	 * <audio> without a src attribute produces bare [AUDIO] placeholder.
+	 *
+	 * @return void
+	 */
+	public function test_html_to_plaintext_audio_no_src(): void {
+		$out = $this->content->html_to_plaintext( '<audio controls></audio>' );
+		$this->assertStringContainsString( '[AUDIO]', $out );
+	}
+
+	/**
+	 * <iframe> without a src attribute produces bare [EMBED] placeholder.
+	 *
+	 * @return void
+	 */
+	public function test_html_to_plaintext_iframe_no_src(): void {
+		$out = $this->content->html_to_plaintext( '<iframe title="player"></iframe>' );
+		$this->assertStringContainsString( '[EMBED]', $out );
 	}
 }

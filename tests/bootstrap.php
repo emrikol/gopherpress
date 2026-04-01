@@ -78,6 +78,8 @@ $GLOBALS['gp_attachment_post_ids']   = array();
 $GLOBALS['gp_attached_files']        = array();
 $GLOBALS['gp_wpdb']                  = null;
 $GLOBALS['gp_rest_response']         = null;
+$GLOBALS['gp_tags']                  = array();
+$GLOBALS['gp_users']                 = array();
 
 /**
  * Resets in-memory WP state to a clean baseline.
@@ -115,6 +117,8 @@ function gp_reset_state(): void {
 	$GLOBALS['gp_attached_files']      = array();
 	$GLOBALS['gp_wpdb']                = null;
 	$GLOBALS['gp_rest_response']       = null;
+	$GLOBALS['gp_tags']                = array();
+	$GLOBALS['gp_users']               = array();
 
 	// Reset Content singleton so option changes take effect.
 	if ( class_exists( GopherPress\Content::class ) ) {
@@ -155,6 +159,8 @@ if ( ! class_exists( 'WP_Post' ) ) {
 		public int|string $comment_count = 0;
 		/** @var string */
 		public string $post_excerpt = '';
+		/** @var string */
+		public string $post_password = '';
 	}
 }
 
@@ -177,6 +183,26 @@ if ( ! class_exists( 'WP_Term' ) ) {
 		public int $count = 0;
 		/** @var string */
 		public string $taxonomy = 'category';
+	}
+}
+
+// ---------------------------------------------------------------------------
+// WP_User stub class.
+// ---------------------------------------------------------------------------
+
+if ( ! class_exists( 'WP_User' ) ) {
+	/**
+	 * Minimal WP_User stub.
+	 */
+	class WP_User {
+		/** @var int */
+		public int $ID = 0;
+		/** @var string */
+		public string $display_name = '';
+		/** @var string */
+		public string $user_nicename = '';
+		/** @var string */
+		public string $user_login = '';
 	}
 }
 
@@ -248,7 +274,7 @@ function get_posts( array $args = array() ): array {
 	$posts = array_values(
 		array_filter(
 			$GLOBALS['gp_posts'],
-			static fn( $p ) => $p instanceof WP_Post && 'publish' === $p->post_status
+			static fn( $p ) => $p instanceof WP_Post && 'publish' === $p->post_status && '' === $p->post_password
 		)
 	);
 
@@ -261,6 +287,29 @@ function get_posts( array $args = array() ): array {
 					$cats = $GLOBALS['gp_post_categories'][ $p->ID ] ?? array();
 					return in_array( $cat_id, $cats, true );
 				}
+			)
+		);
+	}
+
+	if ( isset( $args['tag_id'] ) ) {
+		$tag_id = (int) $args['tag_id'];
+		$posts  = array_values(
+			array_filter(
+				$posts,
+				static function ( WP_Post $p ) use ( $tag_id ): bool {
+					$tags = $GLOBALS['gp_post_tags'][ $p->ID ] ?? array();
+					return in_array( $tag_id, $tags, true );
+				}
+			)
+		);
+	}
+
+	if ( isset( $args['author'] ) ) {
+		$author_id = (int) $args['author'];
+		$posts     = array_values(
+			array_filter(
+				$posts,
+				static fn( WP_Post $p ) => $p->post_author === $author_id
 			)
 		);
 	}
@@ -382,6 +431,47 @@ function get_categories( array $args = array() ): array {
 	}
 
 	return $cats;
+}
+
+// ---------------------------------------------------------------------------
+// WordPress stub functions — tags and users.
+// ---------------------------------------------------------------------------
+
+/**
+ * @param array<string,mixed> $args
+ * @return WP_Term[]
+ */
+function get_tags( array $args = array() ): array {
+	return $GLOBALS['gp_tags'] ?? array();
+}
+
+function get_term_by( string $field, mixed $value, string $taxonomy ): \WP_Term|false {
+	$terms = 'post_tag' === $taxonomy ? ( $GLOBALS['gp_tags'] ?? array() ) : array();
+	foreach ( $terms as $term ) {
+		if ( $term instanceof \WP_Term && $term->$field === $value ) {
+			return $term;
+		}
+	}
+	return false;
+}
+
+/**
+ * @param array<string,mixed> $args
+ * @return WP_User[]
+ */
+function get_users( array $args = array() ): array {
+	return $GLOBALS['gp_users'] ?? array();
+}
+
+function get_user_by( string $field, mixed $value ): \WP_User|false {
+	// 'slug' maps to user_nicename in WordPress.
+	$prop = 'slug' === $field ? 'user_nicename' : $field;
+	foreach ( $GLOBALS['gp_users'] ?? array() as $user ) {
+		if ( $user instanceof \WP_User && $user->$prop === $value ) {
+			return $user;
+		}
+	}
+	return false;
 }
 
 // ---------------------------------------------------------------------------
