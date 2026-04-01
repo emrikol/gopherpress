@@ -571,6 +571,8 @@ if ( ! class_exists( 'WP_REST_Response' ) ) {
 		private mixed $data;
 		/** @var int */
 		private int $status;
+		/** @var array<string,string> */
+		private array $headers = array();
 
 		/**
 		 * Constructor.
@@ -599,6 +601,26 @@ if ( ! class_exists( 'WP_REST_Response' ) ) {
 		 */
 		public function is_error(): bool {
 			return $this->status >= 400;
+		}
+
+		/**
+		 * Sets a response header.
+		 *
+		 * @param string $key   Header name.
+		 * @param string $value Header value.
+		 * @return void
+		 */
+		public function header( string $key, string $value ): void {
+			$this->headers[ $key ] = $value;
+		}
+
+		/**
+		 * Returns all response headers.
+		 *
+		 * @return array<string,string>
+		 */
+		public function get_headers(): array {
+			return $this->headers ?? array();
 		}
 	}
 }

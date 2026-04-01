@@ -167,6 +167,42 @@ function log(msg) {
 // Connection counter for request IDs.
 let connCount = 0;
 
+// ── Menu rewriting ───────────────────────────────────────────────────────
+
+/**
+ * Rewrites the host and port fields in Gopher menu lines so that all links
+ * point back to the local proxy instead of the remote server. Without this,
+ * Gopher clients follow links by connecting directly to the remote host,
+ * bypassing the proxy entirely.
+ *
+ * Only link lines are rewritten (any type except 'i' info lines and the
+ * single-dot terminator). Info lines use the conventional fake host
+ * "(NULL)" / port 0 and do not need rewriting.
+ *
+ * @param {string} body Raw Gopher menu response from the upstream REST endpoint.
+ * @return {string} Response with host/port fields replaced by localhost:localPort.
+ */
+function rewriteMenuHosts(body) {
+	return body
+		.split('\r\n')
+		.map(function (line) {
+			if (line === '.' || line === '') {
+				return line;
+			}
+			const type = line[0];
+			if (!type || type === 'i') {
+				return line;
+			}
+			const parts = line.split('\t');
+			if (parts.length >= 4) {
+				parts[2] = 'localhost';
+				parts[3] = String(localPort);
+			}
+			return parts.join('\t');
+		})
+		.join('\r\n');
+}
+
 // ── TCP server ───────────────────────────────────────────────────────────
 
 const server = net.createServer(function (socket) {
@@ -194,11 +230,12 @@ const server = net.createServer(function (socket) {
 
 			fetchGopherContent(selector, function (body) {
 				const ms = Date.now() - started;
-				const lines = body.split('\n').length - 1;
+				const rewritten = rewriteMenuHosts(body);
+				const lines = rewritten.split('\n').length - 1;
 				log('#' + id + ' response ' + lines + ' lines  ' + ms + 'ms');
 
 				if (!socket.destroyed) {
-					socket.write(body, 'utf8', function () {
+					socket.write(rewritten, 'utf8', function () {
 						socket.end();
 					});
 				}

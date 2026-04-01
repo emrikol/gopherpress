@@ -84,6 +84,7 @@ require $wp_load;
 
 // Load plugin classes (wp-load.php does not load plugins in CLI).
 $plugin_dir = dirname( __DIR__ );
+require_once $plugin_dir . '/inc/polyfills.php';
 require_once $plugin_dir . '/inc/class-aalib.php';
 require_once $plugin_dir . '/inc/class-content.php';
 
@@ -271,12 +272,50 @@ function gopherpress_run( $server, int $port ): void {
 }
 
 /**
+ * Returns true if the given IP has exceeded the per-second request limit.
+ *
+ * Uses one salted cache key per IP. The salt is the current Unix second, so
+ * a stale second is a cache miss and the counter resets automatically — no
+ * separate window check needed. A 60-second TTL lets persistent object caches
+ * evict keys for IPs that have stopped connecting.
+ *
+ * @param string $ip Client IP address.
+ * @return bool
+ */
+function gopherpress_is_rate_limited( string $ip ): bool {
+	$limit = 5; // Requests per second per IP.
+	$key   = 'rate_' . md5( $ip );
+	$salt  = (string) time();
+
+	$count = wp_cache_get_salted( $key, 'gopherpress', $salt );
+
+	if ( false === $count ) {
+		// New IP or window rolled over — start a fresh counter.
+		wp_cache_set_salted( $key, 1, 'gopherpress', $salt, 60 );
+		return false;
+	}
+
+	$count = (int) $count + 1;
+	wp_cache_set_salted( $key, $count, 'gopherpress', $salt, 60 );
+	return $count > $limit;
+}
+
+/**
  * Reads a selector from a client socket and writes the Gopher response.
  *
  * @param resource $client Connected client socket.
  * @return void
  */
 function gopherpress_handle_client( $client ): void {
+	// Enforce per-IP rate limit before reading input.
+	$peer = (string) stream_socket_get_name( $client, true );
+	$ip   = (string) preg_replace( '/:\d+$/', '', $peer );
+	if ( gopherpress_is_rate_limited( $ip ) ) {
+		fwrite( $client, "3Too many requests\terror\terror.host\t0\r\n.\r\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		gopherpress_log( 'Rate limited: ' . $ip );
+		return;
+	}
+
 	stream_set_timeout( $client, 5 );
 
 	$line = fgets( $client, 1024 );

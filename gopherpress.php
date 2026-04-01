@@ -31,6 +31,10 @@ define( 'GOPHERPRESS_DEFAULT_PORT', 7070 );
 // defined in gopherpress_init() because they depend on wp_upload_dir(), which
 // must not be called before the 'init' hook.
 
+// ── Polyfills ──────────────────────────────────────────────────────────────
+
+require_once GOPHERPRESS_DIR . 'inc/polyfills.php';
+
 // ── Class loading ──────────────────────────────────────────────────────────
 
 require_once GOPHERPRESS_DIR . 'inc/class-aalib.php';

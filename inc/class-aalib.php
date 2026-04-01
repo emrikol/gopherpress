@@ -714,37 +714,4 @@ class Aalib {
 
 		return false;
 	}
-
-	// -------------------------------------------------------------------------
-	// Private helpers
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Generates four random weights summing to 1.0 for AA_ERRORDISTRIB mode.
-	 *
-	 * Matches aalib's random error redistribution approach: the quantization
-	 * error is split into four random portions and distributed to the four
-	 * neighbours (right, below-left, below, below-right).
-	 *
-	 * @return float[] Four weights summing to 1.0.
-	 */
-	private static function random_error_weights(): array {
-		// Three random cut-points in [0, 1000000], normalised to [0.0, 1.0].
-		// Use wp_rand() when available (WordPress context); fall back to random_int().
-		$divisor = 1000000;
-		$rand_fn = function_exists( 'wp_rand' ) ? 'wp_rand' : 'random_int';
-		$cuts    = array(
-			$rand_fn( 0, $divisor ) / (float) $divisor,
-			$rand_fn( 0, $divisor ) / (float) $divisor,
-			$rand_fn( 0, $divisor ) / (float) $divisor,
-		);
-		sort( $cuts );
-
-		return array(
-			$cuts[0],
-			$cuts[1] - $cuts[0],
-			$cuts[2] - $cuts[1],
-			1.0 - $cuts[2],
-		);
-	}
 }
