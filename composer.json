@@ -1,0 +1,32 @@
+{
+	"name": "gopherpress/gopherpress",
+	"description": "Serve your WordPress site over the Gopher protocol (RFC 1436).",
+	"type": "wordpress-plugin",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"php": ">=8.0"
+	},
+	"require-dev": {
+		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"phpcompatibility/phpcompatibility-wp": "^2",
+		"wp-coding-standards/wpcs": "^3",
+		"phpunit/phpunit": "^11"
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"GopherPress\\Tests\\": "tests/"
+		}
+	},
+	"scripts": {
+		"lint": "phpcs",
+		"lint:fix": "phpcbf",
+		"test": "phpunit -c tests/phpunit.xml.dist",
+		"test:coverage": "phpunit -c tests/phpunit.xml.dist --coverage-text",
+		"dist": "bash bin/dist.sh"
+	},
+	"config": {
+		"allow-plugins": {
+			"dealerdirect/phpcodesniffer-composer-installer": true
+		}
+	}
+}

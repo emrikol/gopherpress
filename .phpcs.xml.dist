@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<ruleset name="GopherPress">
+	<description>GopherPress WordPress plugin coding standards.</description>
+
+	<rule ref="WordPress-Extra"/>
+	<rule ref="WordPress-Docs"/>
+
+	<config name="minimum_supported_wp_version" value="5.9"/>
+	<config name="testVersion" value="8.0-"/>
+
+	<rule ref="PHPCompatibilityWP"/>
+
+	<arg name="extensions" value="php"/>
+	<arg name="parallel" value="8"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+
+	<file>.</file>
+
+	<exclude-pattern>*/vendor/*</exclude-pattern>
+	<exclude-pattern>*/node_modules/*</exclude-pattern>
+	<exclude-pattern>*/assets/*</exclude-pattern>
+	<exclude-pattern>*/proxy/*</exclude-pattern>
+	<exclude-pattern>*/tests/*</exclude-pattern>
+</ruleset>

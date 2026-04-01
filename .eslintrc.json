@@ -1,0 +1,17 @@
+{
+	"extends": [ "plugin:@wordpress/eslint-plugin/recommended" ],
+	"env": {
+		"browser": true,
+		"jquery": true
+	},
+	"overrides": [
+		{
+			"files": [ "proxy/*.js" ],
+			"env": {
+				"browser": false,
+				"node": true,
+				"jquery": false
+			}
+		}
+	]
+}
