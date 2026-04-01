@@ -24,9 +24,11 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
-// ---------------------------------------------------------------------------
-// 1. Parse CLI arguments
-// ---------------------------------------------------------------------------
+/*
+ * ---------------------------------------------------------------------------
+ * 1. Parse CLI arguments
+ * ---------------------------------------------------------------------------
+ */
 
 $opts = getopt( '', array( 'port:' ) );
 $port = isset( $opts['port'] ) ? (int) $opts['port'] : 7070;
@@ -36,9 +38,11 @@ if ( $port < 1024 || $port > 65535 ) {
 	exit( 1 );
 }
 
-// ---------------------------------------------------------------------------
-// 2. Locate wp-load.php
-// ---------------------------------------------------------------------------
+/**
+ * ---------------------------------------------------------------------------
+ * 2. Locate wp-load.php
+ * ---------------------------------------------------------------------------
+ */
 
 /**
  * Walks up from a starting directory until wp-load.php is found.
@@ -69,9 +73,11 @@ if ( false === $wp_load ) {
 	exit( 1 );
 }
 
-// ---------------------------------------------------------------------------
-// 3. Bootstrap WordPress
-// ---------------------------------------------------------------------------
+/*
+ * ---------------------------------------------------------------------------
+ * 3. Bootstrap WordPress
+ * ---------------------------------------------------------------------------
+ */
 
 // Minimal $_SERVER setup so WordPress URL functions work in CLI context.
 $_SERVER['HTTP_HOST']      = 'localhost';
@@ -105,9 +111,11 @@ wp_mkdir_p( GOPHERPRESS_UPLOAD_DIR );
 
 gopherpress_log( "Bootstrapped WordPress. Binding to port {$port}..." );
 
-// ---------------------------------------------------------------------------
-// 4. Bind socket BEFORE daemonizing (PID written after socket is listening)
-// ---------------------------------------------------------------------------
+/*
+ * ---------------------------------------------------------------------------
+ * 4. Bind socket BEFORE daemonizing (PID written after socket is listening)
+ * ---------------------------------------------------------------------------
+ */
 
 $errno  = 0;
 $errstr = '';
@@ -128,28 +136,36 @@ stream_set_blocking( $server, false );
 
 gopherpress_log( 'Socket bound. Daemonizing...' );
 
-// ---------------------------------------------------------------------------
-// 5. Daemonize — double-fork pattern
-// ---------------------------------------------------------------------------
+/*
+ * ---------------------------------------------------------------------------
+ * 5. Daemonize — double-fork pattern
+ * ---------------------------------------------------------------------------
+ */
 
 gopherpress_daemonize();
 
-// Write PID now that we are daemonized AND the socket is already listening.
-// This prevents the race condition where the admin sees "running" before
-// the socket is actually accepting connections.
+/*
+ * Write PID now that we are daemonized AND the socket is already listening.
+ * This prevents the race condition where the admin sees "running" before
+ * the socket is actually accepting connections.
+ */
 file_put_contents( GOPHERPRESS_PID_FILE, (string) getmypid(), LOCK_EX ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
 gopherpress_log( 'GopherPress daemon started. PID: ' . getmypid() . ', port: ' . $port );
 
-// ---------------------------------------------------------------------------
-// 6. Main accept loop
-// ---------------------------------------------------------------------------
+/*
+ * ---------------------------------------------------------------------------
+ * 6. Main accept loop
+ * ---------------------------------------------------------------------------
+ */
 
 gopherpress_run( $server, $port );
 
-// ---------------------------------------------------------------------------
-// Functions
-// ---------------------------------------------------------------------------
+/**
+ * ---------------------------------------------------------------------------
+ * Functions
+ * ---------------------------------------------------------------------------
+ */
 
 /**
  * Double-forks the process to create a proper Unix daemon.
@@ -193,8 +209,10 @@ function gopherpress_daemonize(): void {
 		exit( 0 );
 	}
 
-	// Grandchild: this is the daemon process.
-	// Redirect standard streams to /dev/null.
+	/*
+	 * Grandchild: this is the daemon process.
+	 * Redirect standard streams to /dev/null.
+	 */
 	fclose( STDIN );  // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 	fclose( STDOUT ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 	fclose( STDERR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
@@ -211,7 +229,7 @@ function gopherpress_daemonize(): void {
  * @param int      $port   Listening port (for log messages only).
  * @return void
  */
-function gopherpress_run( $server, int $port ): void {
+function gopherpress_run( resource $server, int $port ): void {
 	$request_count = 0;
 	$max_requests  = \GopherPress\Content::MAX_REQUESTS;
 
@@ -306,7 +324,7 @@ function gopherpress_is_rate_limited( string $ip ): bool {
  * @param resource $client Connected client socket.
  * @return void
  */
-function gopherpress_handle_client( $client ): void {
+function gopherpress_handle_client( resource $client ): void {
 	// Enforce per-IP rate limit before reading input.
 	$peer = (string) stream_socket_get_name( $client, true );
 	$ip   = (string) preg_replace( '/:\d+$/', '', $peer );

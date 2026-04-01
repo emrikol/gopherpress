@@ -23,9 +23,11 @@ namespace GopherPress;
  */
 class Figlet {
 
-	// -------------------------------------------------------------------------
-	// Smush-mode constants (from figlet.c)
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Smush-mode constants (from figlet.c)
+	 * -------------------------------------------------------------------------
+	 */
 
 	/** Smush equal characters (not hardblanks). */
 	private const SM_EQUAL = 1;
@@ -54,9 +56,11 @@ class Figlet {
 	/** Enable smushing (if not set, kerning mode applies). */
 	private const SM_SMUSH = 128;
 
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Public API
+	 * -------------------------------------------------------------------------
+	 */
 
 	/** Maximum column width for figlet headings (matches Gopher terminal width). */
 	private const MAX_COLS = 80;
@@ -65,39 +69,41 @@ class Figlet {
 	 * Renders a heading at a given level.
 	 *
 	 * Long headings are word-wrapped (and, if necessary, character-wrapped) to
-	 * fit within MAX_COLS columns. Each wrapped chunk is center-aligned
+	 * fit within $max_cols columns. Each wrapped chunk is center-aligned
 	 * independently so every line sits at the visual centre of the output.
 	 *
 	 * - Level 1    : "standard" font (6 rows), bordered with '=' lines.
 	 * - Levels 2–3 : "small" font (4 rows).
 	 * - Levels 4–6 : plain text + underline character (=, -, ·).
 	 *
-	 * @param string $text  Heading text.
-	 * @param int    $level Heading level 1–6.
+	 * @param string $text     Heading text.
+	 * @param int    $level    Heading level 1–6.
+	 * @param int    $max_cols Maximum output width in columns (default MAX_COLS).
 	 * @return string Multi-line ASCII art string (LF line endings).
 	 */
-	public static function render_heading( string $text, int $level ): string {
-		$text = trim( $text );
+	public static function render_heading( string $text, int $level, int $max_cols = self::MAX_COLS ): string {
+		$text     = trim( $text );
+		$max_cols = max( 1, $max_cols );
 		if ( '' === $text ) {
 			return '';
 		}
 
 		if ( 1 === $level ) {
 			$font   = self::load_font_file( 'standard' );
-			$chunks = self::word_chunks( $text, $font );
+			$chunks = self::word_chunks( $text, $font, $max_cols );
 			$arts   = array_map( static fn( string $c ): string => self::render( $c, $font ), $chunks );
 			$max_w  = max( array_map( array( self::class, 'art_width' ), $arts ) );
-			$art    = implode( "\n", array_map( array( self::class, 'center_art' ), $arts ) );
+			$art    = implode( "\n", array_map( static fn( string $a ): string => self::center_art( $a, $max_cols ), $arts ) );
 			$bar    = str_repeat( '=', max( $max_w, 1 ) );
-			$cbar   = str_repeat( ' ', max( 0, intdiv( self::MAX_COLS - $max_w, 2 ) ) ) . $bar;
+			$cbar   = str_repeat( ' ', max( 0, intdiv( $max_cols - $max_w, 2 ) ) ) . $bar;
 			return $cbar . "\n" . $art . "\n" . $cbar;
 		}
 
 		if ( $level <= 3 ) {
 			$font   = self::load_font_file( 'small' );
-			$chunks = self::word_chunks( $text, $font );
+			$chunks = self::word_chunks( $text, $font, $max_cols );
 			$arts   = array_map( static fn( string $c ): string => self::render( $c, $font ), $chunks );
-			return implode( "\n", array_map( array( self::class, 'center_art' ), $arts ) );
+			return implode( "\n", array_map( static fn( string $a ): string => self::center_art( $a, $max_cols ), $arts ) );
 		}
 
 		// h4–h6: plain text + underline.
@@ -111,18 +117,19 @@ class Figlet {
 	}
 
 	/**
-	 * Splits text into chunks that each render within MAX_COLS.
+	 * Splits text into chunks that each render within $max_cols.
 	 *
 	 * Words are greedily packed onto a chunk (breaking at spaces). If a single
-	 * word still exceeds MAX_COLS, it is broken at the character level so no
+	 * word still exceeds $max_cols, it is broken at the character level so no
 	 * chunk ever overflows.
 	 *
-	 * @param string                     $text Text to split.
-	 * @param string|array<string,mixed> $font Font used for width measurement.
-	 * @return string[] Non-empty text chunks, each rendering ≤ MAX_COLS wide.
+	 * @param string                     $text     Text to split.
+	 * @param string|array<string,mixed> $font     Font used for width measurement.
+	 * @param int                        $max_cols Maximum output width in columns.
+	 * @return string[] Non-empty text chunks, each rendering ≤ $max_cols wide.
 	 */
-	private static function word_chunks( string $text, $font ): array {
-		if ( self::art_width( self::render( $text, $font ) ) <= self::MAX_COLS ) {
+	private static function word_chunks( string $text, string|array $font, int $max_cols = self::MAX_COLS ): array {
+		if ( self::art_width( self::render( $text, $font ) ) <= $max_cols ) {
 			return array( $text );
 		}
 
@@ -131,13 +138,13 @@ class Figlet {
 		$current = '';
 
 		foreach ( $words as $word ) {
-			// Word alone exceeds MAX_COLS — split at character boundaries.
-			if ( self::art_width( self::render( $word, $font ) ) > self::MAX_COLS ) {
+			// Word alone exceeds $max_cols — split at character boundaries.
+			if ( self::art_width( self::render( $word, $font ) ) > $max_cols ) {
 				if ( '' !== $current ) {
 					$chunks[] = $current;
 					$current  = '';
 				}
-				$sub     = self::char_chunks( $word, $font );
+				$sub     = self::char_chunks( $word, $font, $max_cols );
 				$last    = (string) array_pop( $sub );
 				$chunks  = array_merge( $chunks, $sub );
 				$current = $last;
@@ -146,7 +153,7 @@ class Figlet {
 
 			// Greedy pack: try adding this word to the current chunk.
 			$candidate = '' === $current ? $word : $current . ' ' . $word;
-			if ( self::art_width( self::render( $candidate, $font ) ) <= self::MAX_COLS ) {
+			if ( self::art_width( self::render( $candidate, $font ) ) <= $max_cols ) {
 				$current = $candidate;
 			} else {
 				$chunks[] = $current;
@@ -163,20 +170,21 @@ class Figlet {
 
 	/**
 	 * Splits a single (wordless) string into character-level chunks, each
-	 * rendering within MAX_COLS.
+	 * rendering within $max_cols.
 	 *
-	 * @param string                     $word Text without spaces to split.
-	 * @param string|array<string,mixed> $font Font used for width measurement.
+	 * @param string                     $word     Text without spaces to split.
+	 * @param string|array<string,mixed> $font     Font used for width measurement.
+	 * @param int                        $max_cols Maximum output width in columns.
 	 * @return string[] Character-level chunks.
 	 */
-	private static function char_chunks( string $word, $font ): array {
+	private static function char_chunks( string $word, string|array $font, int $max_cols = self::MAX_COLS ): array {
 		$chars   = mb_str_split( $word );
 		$chunks  = array();
 		$current = '';
 
 		foreach ( $chars as $ch ) {
 			$candidate = $current . $ch;
-			if ( '' === $current || self::art_width( self::render( $candidate, $font ) ) <= self::MAX_COLS ) {
+			if ( '' === $current || self::art_width( self::render( $candidate, $font ) ) <= $max_cols ) {
 				$current = $candidate;
 			} else {
 				$chunks[] = $current;
@@ -192,18 +200,19 @@ class Figlet {
 	}
 
 	/**
-	 * Center-aligns a single ASCII art block within MAX_COLS.
+	 * Center-aligns a single ASCII art block within $max_cols.
 	 *
 	 * Uses the block's intrinsic width (widest line) to compute a single left
 	 * padding so the whole block moves as a unit. Empty lines are left empty.
 	 *
-	 * @param string $art Multi-line art returned by render().
+	 * @param string $art      Multi-line art returned by render().
+	 * @param int    $max_cols Maximum output width in columns (default MAX_COLS).
 	 * @return string Art with leading spaces added to each non-empty line.
 	 */
-	private static function center_art( string $art ): string {
+	private static function center_art( string $art, int $max_cols = self::MAX_COLS ): string {
 		$lines = explode( "\n", $art );
 		$width = max( 1, max( array_map( 'strlen', $lines ) ) );
-		$pad   = max( 0, intdiv( self::MAX_COLS - $width, 2 ) );
+		$pad   = max( 0, intdiv( $max_cols - $width, 2 ) );
 		if ( 0 === $pad ) {
 			return $art;
 		}
@@ -225,14 +234,17 @@ class Figlet {
 	 * @param string|array<string,mixed> $font Font name ('standard'|'small') or loaded FLF array.
 	 * @return string Multi-line ASCII art (LF line endings, no trailing whitespace).
 	 */
-	public static function render( string $text, $font = 'standard' ): string {
+	public static function render( string $text, string|array $font = 'standard' ): string {
 		if ( is_string( $font ) ) {
 			$font_data = self::get_builtin_font( $font );
 			$text      = strtoupper( $text ); // built-in fonts are uppercase-only.
 		} else {
 			$font_data = $font;
-			// Loaded FLF fonts support full ASCII; preserve case unless the font
-			// has no lowercase glyphs (fall back to uppercase).
+
+			/*
+			 * Loaded FLF fonts support full ASCII; preserve case unless the font
+			 * has no lowercase glyphs (fall back to uppercase).
+			 */
 			if ( ! isset( $font_data['chars']['a'] ) ) {
 				$text = strtoupper( $text );
 			}
@@ -262,8 +274,10 @@ class Figlet {
 
 		$lines = explode( "\n", str_replace( "\r\n", "\n", $raw ) );
 
-		// FLF header: flf2a<hardblank> <height> <baseline> <maxlen> <old_layout> <comment_lines>
-		// Optional: [<print_dir> <full_layout> <codetag_count>].
+		/*
+		 * FLF header: flf2a<hardblank> <height> <baseline> <maxlen> <old_layout> <comment_lines>
+		 * Optional: [<print_dir> <full_layout> <codetag_count>].
+		 */
 		if ( ! preg_match( '/^flf2a(.) (\d+) \d+ \d+ (-?\d+) (\d+)(?:\s+\d+\s+(\d+))?/', $lines[0], $m ) ) {
 			return false;
 		}
@@ -320,9 +334,11 @@ class Figlet {
 		);
 	}
 
-	// -------------------------------------------------------------------------
-	// Private rendering engine (ported from figlet.c)
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Private rendering engine (ported from figlet.c)
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Renders text using a font data array with proper figlet smushing.
@@ -444,8 +460,10 @@ class Figlet {
 			$out_row  = $output_rows[ $row ];
 			$char_row = (string) ( $curr_char[ $row ] ?? '' );
 
-			// Find the rightmost non-space position in the output row.
-			// $linebd = count of leading non-trailing-space chars (C: 0-based index of last non-space).
+			/*
+			 * Find the rightmost non-space position in the output row.
+			 * $linebd = count of leading non-trailing-space chars (C: 0-based index of last non-space).
+			 */
 			$linebd = strlen( $out_row );
 			while ( $linebd > 0 && ' ' === $out_row[ $linebd - 1 ] ) {
 				--$linebd;
@@ -460,8 +478,10 @@ class Figlet {
 			}
 			$ch2 = ( $charbd < $char_len ) ? $char_row[ $charbd ] : '';
 
-			// Port of: amt = charbd + outlinelen - 1 - linebd  (C uses 0-based linebd).
-			// My $linebd = C's linebd + 1 when non-zero; when zero, C's linebd is also 0.
+			/*
+			 * Port of: amt = charbd + outlinelen - 1 - linebd  (C uses 0-based linebd).
+			 * My $linebd = C's linebd + 1 when non-zero; when zero, C's linebd is also 0.
+			 */
 			$c_linebd = ( $linebd > 0 ) ? $linebd - 1 : 0;
 			$amt      = $charbd + $out_len - 1 - $c_linebd;
 
@@ -644,9 +664,11 @@ class Figlet {
 		return $max;
 	}
 
-	// -------------------------------------------------------------------------
-	// Built-in font cache
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Built-in font cache
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * In-memory font cache.
@@ -655,9 +677,11 @@ class Figlet {
 	 */
 	private static array $cache = array();
 
-	// -------------------------------------------------------------------------
-	// Built-in font cache
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Built-in font cache
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Loads a font by name from the assets/ directory, falling back to the
@@ -676,8 +700,10 @@ class Figlet {
 			return self::$cache[ $cache_key ];
 		}
 
-		// GOPHERPRESS_DIR is defined when running under WordPress or the CLI daemon.
-		// When running in unit tests it points to the project root.
+		/*
+		 * GOPHERPRESS_DIR is defined when running under WordPress or the CLI daemon.
+		 * When running in unit tests it points to the project root.
+		 */
 		$assets_dir = defined( 'GOPHERPRESS_DIR' ) ? GOPHERPRESS_DIR . 'assets/' : __DIR__ . '/../assets/';
 		$path       = $assets_dir . $name . '.flf';
 		$loaded     = self::load_flf( $path );
@@ -703,10 +729,12 @@ class Figlet {
 		return self::$cache[ $name ];
 	}
 
-	// -------------------------------------------------------------------------
-	// Built-in Standard font (6 rows)
-	// Inspired by the Standard figlet font by Glenn Chappell & Ian Chai.
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Built-in Standard font (6 rows)
+	 * Inspired by the Standard figlet font by Glenn Chappell & Ian Chai.
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Returns built-in Standard font data (6-row character height).
@@ -714,7 +742,7 @@ class Figlet {
 	 * @return array<string,mixed>
 	 */
 	private static function font_standard(): array {
-		// phpcs:disable
+		// phpcs:disable Squiz.WhiteSpace.SuperfluousWhitespace.EndLine,Squiz.Strings.DoubleQuoteUsage.NotRequired,PSR2.Methods.FunctionClosingBrace.SpacingBeforeClose
 		return array(
 			'height'    => 6,
 			'hardblank' => '$',
@@ -774,13 +802,15 @@ class Figlet {
 				'#'  => array( ' _  _ ', '| || |', '|_  _|', '|_  _|', '  ||  ', '       ' ),
 			),
 		);
-		// phpcs:enable
+		// phpcs:enable Squiz.WhiteSpace.SuperfluousWhitespace.EndLine,Squiz.Strings.DoubleQuoteUsage.NotRequired,PSR2.Methods.FunctionClosingBrace.SpacingBeforeClose
 	}
 
-	// -------------------------------------------------------------------------
-	// Built-in Small font (4 rows)
-	// A compact figlet-style font for h2–h3 subheadings.
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Built-in Small font (4 rows)
+	 * A compact figlet-style font for h2–h3 subheadings.
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Returns built-in Small font data (4-row character height).
@@ -788,7 +818,7 @@ class Figlet {
 	 * @return array<string,mixed>
 	 */
 	private static function font_small(): array {
-		// phpcs:disable
+		// phpcs:disable Squiz.WhiteSpace.SuperfluousWhitespace.EndLine,Squiz.Strings.DoubleQuoteUsage.NotRequired,PSR2.Methods.FunctionClosingBrace.SpacingBeforeClose
 		return array(
 			'height'    => 4,
 			'hardblank' => '$',
@@ -840,6 +870,6 @@ class Figlet {
 				'\'' => array( "'", '/', ' ', ' ' ),
 			),
 		);
-		// phpcs:enable
+		// phpcs:enable Squiz.WhiteSpace.SuperfluousWhitespace.EndLine,Squiz.Strings.DoubleQuoteUsage.NotRequired,PSR2.Methods.FunctionClosingBrace.SpacingBeforeClose
 	}
 }

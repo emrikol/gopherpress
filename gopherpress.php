@@ -1,12 +1,12 @@
 <?php
 /**
  * Plugin Name:       GopherPress
- * Plugin URI:        https://github.com/gopherpress/gopherpress
+ * Plugin URI:        https://github.com/emrikol/gopherpress
  * Description:       Serve your WordPress site over the Gopher protocol (RFC 1436). Because the web peaked in 1991.
  * Version:           1.0.0
  * Requires at least: 5.9
  * Requires PHP:      8.0
- * Author:            GopherPress
+ * Author:            Derrick Tennant
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       gopherpress
@@ -27,9 +27,11 @@ define( 'GOPHERPRESS_VERSION', '1.0.0' );
 define( 'GOPHERPRESS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GOPHERPRESS_DEFAULT_PORT', 7070 );
 
-// GOPHERPRESS_UPLOAD_DIR, GOPHERPRESS_PID_FILE, and GOPHERPRESS_LOG_FILE are
-// defined in gopherpress_init() because they depend on wp_upload_dir(), which
-// must not be called before the 'init' hook.
+/*
+ * GOPHERPRESS_UPLOAD_DIR, GOPHERPRESS_PID_FILE, and GOPHERPRESS_LOG_FILE are
+ * defined in gopherpress_init() because they depend on wp_upload_dir(), which
+ * must not be called before the 'init' hook.
+ */
 
 // ── Polyfills ──────────────────────────────────────────────────────────────
 

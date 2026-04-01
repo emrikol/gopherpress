@@ -59,9 +59,11 @@ class Admin {
 	 */
 	private function __construct() {}
 
-	// -------------------------------------------------------------------------
-	// WordPress hooks
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * WordPress hooks
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Registers the GopherPress top-level admin menu page.
@@ -129,9 +131,11 @@ class Admin {
 		);
 	}
 
-	// -------------------------------------------------------------------------
-	// Admin page render
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Admin page render
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Renders the full GopherPress admin page.
@@ -155,7 +159,7 @@ class Admin {
 		?>
 		<div class="wrap gp-wrap">
 
-			<?php /* ── Banner ── */ ?>
+			<?php // ── Banner ── ?>
 			<div class="gp-terminal">
 				<pre class="gp-banner"><?php echo esc_html( $this->get_banner() ); ?></pre>
 
@@ -163,7 +167,7 @@ class Admin {
 					&#x1F4A1; <?php echo esc_html( $fun_fact ); ?>
 				</div>
 
-				<?php /* ── Status panel ── */ ?>
+				<?php // ── Status panel ── ?>
 				<div class="gp-section">
 					<div class="gp-section-head">// STATUS</div>
 					<div class="gp-status-row">
@@ -180,7 +184,7 @@ class Admin {
 					<?php endif; ?>
 				</div>
 
-				<?php /* ── Controls ── */ ?>
+				<?php // ── Controls ── ?>
 				<div class="gp-section">
 					<div class="gp-section-head">// CONTROLS</div>
 					<div class="gp-controls-row">
@@ -230,18 +234,18 @@ class Admin {
 					</div>
 				</div>
 
-				<?php /* ── Gopher hole animation (hidden until Start) ── */ ?>
+				<?php // ── Gopher hole animation (hidden until Start) ── ?>
 				<div class="gp-gopher-hole" id="gp-gopher-hole">
 					<pre id="gp-gopher-frames"></pre>
 				</div>
 
-				<?php /* ── Log viewer ── */ ?>
+				<?php // ── Log viewer ── ?>
 				<div class="gp-section">
 					<div class="gp-section-head">// LOG <span class="gp-log-live">&#x25CF; LIVE</span></div>
 					<pre class="gp-log" id="gp-log"><?php echo esc_html( $status['log_tail'] ); ?></pre>
 				</div>
 
-				<?php /* ── HTTP endpoint ── */ ?>
+				<?php // ── HTTP endpoint ── ?>
 				<div class="gp-section">
 					<div class="gp-section-head">// HTTP ENDPOINT</div>
 					<p class="gp-help-text"><?php esc_html_e( 'Gopher content is also available over HTTP — useful for browsers, curl, and the local proxy below.', 'gopherpress' ); ?></p>
@@ -251,12 +255,12 @@ class Admin {
 					</div>
 				</div>
 
-				<?php /* ── Local proxy ── */ ?>
+				<?php // ── Local proxy ── ?>
 				<div class="gp-section">
 					<div class="gp-section-head">// LOCAL PROXY <button class="gp-btn gp-btn-toggle" data-target="gp-proxy-body">SHOW</button></div>
 					<div class="gp-proxy-body" id="gp-proxy-body" hidden>
 						<p class="gp-help-text"><?php esc_html_e( 'Run this Node.js script locally to browse your site with any legacy Gopher client.', 'gopherpress' ); ?></p>
-						<pre class="gp-code-block">node gopher-proxy.js --url=<?php echo esc_html( get_option( 'siteurl' ) ); ?></pre>
+						<pre class="gp-code-block">node gopher-proxy.js --url=<?php echo esc_html( get_option( 'siteurl' ) ); // phpcs:ignore WordPressVIPMinimum.Security.ProperEscapingFunction.hrefSrcEscUrl -- URL is displayed as visible text, not in an href/src attribute. ?></pre>
 						<p>
 							<a class="gp-btn" href="<?php echo esc_url( $proxy_dl ); ?>" download="gopher-proxy.js">
 								&#x2193; <?php esc_html_e( 'DOWNLOAD gopher-proxy.js', 'gopherpress' ); ?>
@@ -265,7 +269,8 @@ class Admin {
 						<p class="gp-help-text">
 							<?php
 							printf(
-								/* translators: 1: gopher:// URL */
+								// translators: 1: gopher:// URL.
+
 								esc_html__( 'Then point your Gopher client at: %s', 'gopherpress' ),
 								'<code class="gp-code">gopher://localhost:7070</code>'
 							);
@@ -274,7 +279,7 @@ class Admin {
 					</div>
 				</div>
 
-				<?php /* ── Managed hosting fallback viewer ── */ ?>
+				<?php // ── Managed hosting fallback viewer ── ?>
 				<?php if ( ! $can_exec ) : ?>
 				<div class="gp-section gp-fallback">
 					<div class="gp-section-head">// GOPHER VIEWER (PREVIEW)</div>
@@ -286,19 +291,21 @@ class Admin {
 				</div>
 				<?php endif; ?>
 
-				<?php /* ── Footer ── */ ?>
+				<?php // ── Footer ── ?>
 				<div class="gp-footer">
 					<?php esc_html_e( 'Built with GopherPress — Because the web peaked in 1991.', 'gopherpress' ); ?>
 				</div>
 
-			</div><?php /* .gp-terminal */ ?>
-		</div><?php /* .gp-wrap */ ?>
+			</div><?php // .gp-terminal ?>
+		</div><?php // .gp-wrap ?>
 		<?php
 	}
 
-	// -------------------------------------------------------------------------
-	// AJAX handlers
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * AJAX handlers
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * AJAX: start the Gopher daemon.
@@ -408,9 +415,11 @@ class Admin {
 		);
 	}
 
-	// -------------------------------------------------------------------------
-	// Private helpers
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Private helpers
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Verifies nonce and capability for every AJAX request.

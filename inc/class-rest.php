@@ -68,9 +68,12 @@ class Rest {
 					'selector' => array(
 						'type'              => 'string',
 						'default'           => '',
-						// sanitize_text_field() strips tabs, which breaks Type-7 search
-						// selectors (RFC 1436: "selector\tsearch_terms"). Use a minimal
-						// sanitizer that removes tags and control chars but preserves tabs.
+
+						/*
+						 * sanitize_text_field() strips tabs, which breaks Type-7 search
+						 * selectors (RFC 1436: "selector\tsearch_terms"). Use a minimal
+						 * sanitizer that removes tags and control chars but preserves tabs.
+						 */
 						'sanitize_callback' => static function ( $val ): string {
 							return wp_strip_all_tags( (string) $val );
 						},
@@ -79,8 +82,10 @@ class Rest {
 			)
 		);
 
-		// WP_REST_Response JSON-encodes string data by default. Intercept the
-		// response for our route and write raw Gopher text directly to output.
+		/*
+		 * WP_REST_Response JSON-encodes string data by default. Intercept the
+		 * response for our route and write raw Gopher text directly to output.
+		 */
 		add_filter( 'rest_pre_serve_request', array( $this, 'serve_raw' ), 10, 3 );
 	}
 

@@ -179,9 +179,11 @@ class Content {
 	 */
 	private function __construct() {}
 
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Public API
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Converts a UTF-8 string to 7-bit ASCII using a translation table.
@@ -230,8 +232,10 @@ class Content {
 			$port = (int) get_option( 'gopherpress_port', GOPHERPRESS_DEFAULT_PORT );
 		}
 
-		// Type 7 (search): client sends "base_selector\tsearch_query".
-		// Split before sanitize_selector() so the tab is not trimmed away.
+		/*
+		 * Type 7 (search): client sends "base_selector\tsearch_query".
+		 * Split before sanitize_selector() so the tab is not trimmed away.
+		 */
 		$tab_pos = strpos( $selector, "\t" );
 		if ( false !== $tab_pos ) {
 			$base  = ltrim( substr( $selector, 0, $tab_pos ), '/' );
@@ -416,9 +420,11 @@ class Content {
 		return $this->build_root_menu( 'yoursite.com', 7070 );
 	}
 
-	// -------------------------------------------------------------------------
-	// Menu builders
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Menu builders
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Builds the root Gopher menu.
@@ -686,9 +692,11 @@ class Content {
 		return $out;
 	}
 
-	// -------------------------------------------------------------------------
-	// Document builders
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Document builders
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Builds a plain-text Gopher document for a single post.
@@ -707,17 +715,20 @@ class Content {
 		$mins     = max( 1, (int) ceil( $words / 200 ) );
 		$comments = 0 === (int) $post->comment_count ? '[crickets]' : '[' . $post->comment_count . ' comments]';
 		$featured = has_tag( 'featured', $post ) ? '*  FEATURED  *' . self::EOL : '';
-		// Render Gutenberg blocks to HTML, then convert to plaintext.
-		// We use do_blocks() + wptexturize() + wpautop() rather than the
-		// full the_content filter chain, which can require a live $wp_query
-		// context (unavailable when running inside the CLI daemon).
+
+		/*
+		 * Render Gutenberg blocks to HTML, then convert to plaintext.
+		 * We use do_blocks() + wptexturize() + wpautop() rather than the
+		 * full the_content filter chain, which can require a live $wp_query
+		 * context (unavailable when running inside the CLI daemon).
+		 */
 		$html = do_blocks( $post->post_content );
 		$html = wptexturize( $html );
 		$html = wpautop( $html );
 		$body = $this->html_to_plaintext( $html, $this->get_wrap() );
 
 		// Title as figlet h1 art.
-		$out  = Figlet::render_heading( $post->post_title, 1 ) . self::EOL;
+		$out  = Figlet::render_heading( $post->post_title, 1, $this->get_wrap() ) . self::EOL;
 		$out .= self::EOL;
 		if ( '' !== $featured ) {
 			$out .= $featured;
@@ -726,8 +737,10 @@ class Content {
 		$out .= $this->hr() . self::EOL;
 		$out .= self::EOL;
 
-		// Featured image (post thumbnail — not embedded in post content),
-		// rendered as aalib ASCII art and placed just below the title/byline.
+		/*
+		 * Featured image (post thumbnail — not embedded in post content),
+		 * rendered as aalib ASCII art and placed just below the title/byline.
+		 */
 		if ( has_post_thumbnail( $post->ID ) ) {
 			$thumb_url = (string) get_the_post_thumbnail_url( $post->ID, 'full' );
 			if ( '' !== $thumb_url ) {
@@ -849,9 +862,11 @@ class Content {
 		return $out;
 	}
 
-	// -------------------------------------------------------------------------
-	// Easter eggs
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Easter eggs
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Returns a large ASCII gopher drawing.
@@ -875,7 +890,7 @@ class Content {
          \  ) (  /
           |_| |_|
 
-   A N C I E N T   B E I N G   O F   T H E   N E T
+   The best AI Attempt at Gopher ASCII Art(TM)
 
 ART;
 
@@ -971,9 +986,11 @@ ART;
 		return $out;
 	}
 
-	// -------------------------------------------------------------------------
-	// Wire-format primitives
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Wire-format primitives
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Builds a single Gopher menu line.
@@ -1021,9 +1038,11 @@ ART;
 		return '3' . $message . "\t" . 'error' . "\t" . 'error.host' . "\t" . '0' . self::EOL . '.' . self::EOL;
 	}
 
-	// -------------------------------------------------------------------------
-	// HTML → plaintext
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * HTML → plaintext
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Converts HTML content to Gopher-friendly plain text.
@@ -1036,8 +1055,10 @@ ART;
 		// Remove shortcodes.
 		$text = strip_shortcodes( $html );
 
-		// HTML tables → Unicode box-drawing (before other tag processing).
-		// Wrapped in verbatim sentinels so the wordwrap pass skips them.
+		/*
+		 * HTML tables → Unicode box-drawing (before other tag processing).
+		 * Wrapped in verbatim sentinels so the wordwrap pass skips them.
+		 */
 		$text = preg_replace_callback(
 			'/<table[^>]*>(.*?)<\/table>/is',
 			function ( array $matches ): string {
@@ -1046,8 +1067,10 @@ ART;
 			$text
 		) ?? $text;
 
-		// Pre blocks → fenced text (before other processing to preserve content).
-		// Wrapped in verbatim sentinels so the wordwrap pass skips them.
+		/*
+		 * Pre blocks → fenced text (before other processing to preserve content).
+		 * Wrapped in verbatim sentinels so the wordwrap pass skips them.
+		 */
 		$text = preg_replace_callback(
 			'/<pre[^>]*>(.*?)<\/pre>/is',
 			static function ( array $matches ): string {
@@ -1115,8 +1138,10 @@ ART;
 			$text
 		) ?? $text;
 
-		// Replace images with ASCII art (falls back to [IMAGE: alt]).
-		// Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
+		/*
+		 * Replace images with ASCII art (falls back to [IMAGE: alt]).
+		 * Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
+		 */
 		$text = preg_replace_callback(
 			'/<img[^>]+>/i',
 			function ( array $matches ): string {
@@ -1130,6 +1155,26 @@ ART;
 					$src = $m[1];
 				}
 				return "\n\n\x02VERBATIM\x02" . trim( $this->render_image( $src, $alt ) ) . "\x02/VERBATIM\x02\n\n";
+			},
+			$text
+		) ?? $text;
+
+		/*
+		 * Headings — rendered as figlet ASCII art (h1–h3) or underlined plain text (h4–h6).
+		 * Processed before link replacement so headings containing <a> tags have their
+		 * inner HTML stripped cleanly (wp_strip_all_tags removes the <a>), rather than
+		 * having [LINK: text -> url] substitutions fed into figlet.
+		 * Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
+		 */
+		$text = preg_replace_callback(
+			'/<h([1-6])[^>]*>(.*?)<\/h\1>/is',
+			function ( array $matches ) use ( $width ): string {
+				$level = (int) $matches[1];
+				$inner = trim( wp_strip_all_tags( $matches[2] ) );
+				if ( '' === $inner ) {
+					return '';
+				}
+				return "\n\n\x02VERBATIM\x02" . Figlet::render_heading( $inner, $level, $width ) . "\x02/VERBATIM\x02\n\n";
 			},
 			$text
 		) ?? $text;
@@ -1199,21 +1244,6 @@ ART;
 		$text = preg_replace( '/<\/?(p|div|li|blockquote|tr|figure)[^>]*>/i', "\n", $text ) ?? $text;
 		$text = preg_replace( '/<br\s*\/?>/i', "\n", $text ) ?? $text;
 
-		// Headings — rendered as figlet ASCII art (h1–h3) or underlined plain text (h4–h6).
-		// Wrapped in verbatim sentinels so the wordwrap pass skips the art lines.
-		$text = preg_replace_callback(
-			'/<h([1-6])[^>]*>(.*?)<\/h[1-6]>/is',
-			static function ( array $matches ): string {
-				$level = (int) $matches[1];
-				$inner = trim( wp_strip_all_tags( $matches[2] ) );
-				if ( '' === $inner ) {
-					return '';
-				}
-				return "\n\n\x02VERBATIM\x02" . Figlet::render_heading( $inner, $level ) . "\x02/VERBATIM\x02\n\n";
-			},
-			$text
-		) ?? $text;
-
 		// Strip remaining tags.
 		$text = wp_strip_all_tags( $text );
 
@@ -1225,10 +1255,12 @@ ART;
 		$text = preg_replace( '/\n{3,}/', "\n\n", $text ) ?? $text;
 		$text = trim( $text );
 
-		// Word-wrap each paragraph, skipping verbatim-sentinel blocks.
-		// Tables, pre/code fences, figlet art, and aalib images are wrapped in
-		// \x02VERBATIM\x02...\x02/VERBATIM\x02 sentinels earlier in this method
-		// so they land as their own "paragraph" and are never wordwrapped.
+		/*
+		 * Word-wrap each paragraph, skipping verbatim-sentinel blocks.
+		 * Tables, pre/code fences, figlet art, and aalib images are wrapped in
+		 * \x02VERBATIM\x02...\x02/VERBATIM\x02 sentinels earlier in this method
+		 * so they land as their own "paragraph" and are never wordwrapped.
+		 */
 		$paras = explode( "\n\n", $text );
 		$paras = array_map(
 			static function ( string $p ) use ( $width ): string {
@@ -1292,8 +1324,10 @@ ART;
 			}
 		}
 
-		// Cap column widths so the total table fits within WRAP.
-		// Total width = (ncols + 1) pipe chars + sum of (col_width + 2) per column.
+		/*
+		 * Cap column widths so the total table fits within WRAP.
+		 * Total width = (ncols + 1) pipe chars + sum of (col_width + 2) per column.
+		 */
 		$available  = $this->get_wrap() - ( $ncols + 1 );
 		$max_col    = max( 3, intdiv( $available, $ncols ) );
 		$col_widths = array_map( static fn( int $w ): int => min( $w, $max_col ), $col_widths );
@@ -1326,9 +1360,11 @@ ART;
 		return implode( self::EOL, $lines );
 	}
 
-	// -------------------------------------------------------------------------
-	// Formatting helpers
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Formatting helpers
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Renders a post title inside an ASCII box.
@@ -1369,9 +1405,11 @@ ART;
 		return array_merge( array( '' ), explode( "\n", $art ), array( '' ) );
 	}
 
-	// -------------------------------------------------------------------------
-	// Selector sanitization
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Selector sanitization
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Sanitizes a raw Gopher selector from the wire.
@@ -1397,9 +1435,11 @@ ART;
 		return trim( $selector, "/ \t" );
 	}
 
-	// -------------------------------------------------------------------------
-	// Image rendering
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Image rendering
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Renders an image as ASCII art (aalib algorithm), or falls back to
@@ -1424,17 +1464,18 @@ ART;
 			return $this->image_fallback( $alt );
 		}
 
-		$art = Aalib::render( $image, Aalib::MAX_COLS );
+		$wrap = $this->get_wrap();
+		$art  = Aalib::render( $image, $wrap );
 		imagedestroy( $image );
 
 		if ( '' === $art ) {
 			return $this->image_fallback( $alt );
 		}
 
-		// Center the art block within the 80-column terminal width.
+		// Center the art block within the configured wrap width.
 		$lines     = explode( "\n", $art );
 		$art_width = max( 1, max( array_map( 'strlen', $lines ) ) );
-		$pad       = max( 0, intdiv( Aalib::MAX_COLS - $art_width, 2 ) );
+		$pad       = max( 0, intdiv( $wrap - $art_width, 2 ) );
 		if ( $pad > 0 ) {
 			$prefix = str_repeat( ' ', $pad );
 			$lines  = array_map(
@@ -1458,9 +1499,11 @@ ART;
 		return '' !== $alt ? '[IMAGE: ' . $alt . ']' : '[IMAGE]';
 	}
 
-	// -------------------------------------------------------------------------
-	// Private helpers
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Private helpers
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Multibyte-safe string padding (right-pad with spaces).

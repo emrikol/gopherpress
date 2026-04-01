@@ -7,24 +7,36 @@
 		"php": ">=8.0"
 	},
 	"require-dev": {
+		"automattic/vipwpcs": "^3",
 		"dealerdirect/phpcodesniffer-composer-installer": "^1.0",
+		"emrikol/phpcs": "^0.5.2",
 		"phpcompatibility/phpcompatibility-wp": "^2",
-		"wp-coding-standards/wpcs": "^3",
 		"phpunit/phpunit": "^11",
 		"phpstan/phpstan": "^2.1",
 		"szepeviktor/phpstan-wordpress": "^2.0"
 	},
+	"repositories": [
+		{
+			"type": "vcs",
+			"url": "https://github.com/emrikol/phpcs"
+		}
+	],
 	"autoload-dev": {
 		"psr-4": {
 			"GopherPress\\Tests\\": "tests/"
 		}
 	},
 	"scripts": {
-		"analyse": "phpstan analyse --configuration phpstan.neon.dist --memory-limit=1G",
-		"lint": "phpcs",
-		"lint:fix": "phpcbf",
+		"lint": "bash vendor/emrikol/phpcs/bin/phpcs-lint.sh",
+		"lint:fix": "bash vendor/emrikol/phpcs/bin/phpcs-lint.sh --fix",
 		"test": "phpunit -c tests/phpunit.xml.dist",
-		"test:coverage": "phpunit -c tests/phpunit.xml.dist --coverage-text",
+		"test:coverage": "XDEBUG_MODE=coverage phpunit -c tests/phpunit.xml.dist --coverage-text",
+		"stan": [
+			"phpstan analyse -c phpstan.neon.dist --memory-limit=1G"
+		],
+		"stan:baseline": [
+			"phpstan analyse -c phpstan.neon.dist --memory-limit=1G --generate-baseline=phpstan-baseline.neon"
+		],
 		"dist": "bash bin/dist.sh"
 	},
 	"config": {

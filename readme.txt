@@ -1,5 +1,5 @@
 === GopherPress ===
-Contributors: gopherpress
+Contributors: emrikol
 Tags: gopher, protocol, retro, ascii, rfc1436
 Requires at least: 5.9
 Tested up to: 6.9

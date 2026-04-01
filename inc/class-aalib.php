@@ -36,9 +36,11 @@ namespace GopherPress;
  */
 class Aalib {
 
-	// -------------------------------------------------------------------------
-	// Constants
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Constants
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Aalib character lookup table — 256 entries indexed by luminance (0–255).
@@ -401,9 +403,11 @@ class Aalib {
 	 */
 	public const MAX_ROWS = 25;
 
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
+	/**
+	 * -------------------------------------------------------------------------
+	 * Public API
+	 * -------------------------------------------------------------------------
+	 */
 
 	/**
 	 * Renders a GD image as an ASCII art string.
@@ -487,24 +491,28 @@ class Aalib {
 
 		$out = '';
 
-		// Floyd-Steinberg error buffers (aarender.c style).
-		//
-		// aalib's FS operates in "block-sum" space (0-1020): four sub-pixels per
-		// character cell, each 0-255, summed.  The running error `$esum` is in
-		// this space throughout.
-		//
-		// Two row-buffers ($fs_cur / $fs_prev) carry vertical FS components to
-		// the next row, indexed by column.  Buffer length is $width + 6 with an
-		// offset of 3 so that $fs_cur[$x + 3 - 2] is valid when $x = 0.
-		//
-		// AA_ERRORDISTRIB uses a single horizontal accumulator only (no row
-		// buffers) and does not require block-sum space.
+		/*
+		 * Floyd-Steinberg error buffers (aarender.c style).
+		 *
+		 * aalib's FS operates in "block-sum" space (0-1020): four sub-pixels per
+		 * character cell, each 0-255, summed.  The running error `$esum` is in
+		 * this space throughout.
+		 *
+		 * Two row-buffers ($fs_cur / $fs_prev) carry vertical FS components to
+		 * the next row, indexed by column.  Buffer length is $width + 6 with an
+		 * offset of 3 so that $fs_cur[$x + 3 - 2] is valid when $x = 0.
+		 *
+		 * AA_ERRORDISTRIB uses a single horizontal accumulator only (no row
+		 * buffers) and does not require block-sum space.
+		 */
 		$fs_off = 3;
 		$fs_len = $width + 6;
 
-		// $fs_prev: vertical FS contributions from the row above, read-only
-		// during the current row's scan.
-		// $fs_cur:  vertical FS contributions being built for the row below.
+		/*
+		 * $fs_prev: vertical FS contributions from the row above, read-only
+		 * during the current row's scan.
+		 * $fs_cur:  vertical FS contributions being built for the row below.
+		 */
 		$fs_prev = array_fill( 0, $fs_len, 0 );
 		$fs_cur  = array_fill( 0, $fs_len, 0 );
 
@@ -544,8 +552,10 @@ class Aalib {
 				// Gamma correction via pre-computed lookup table.
 				$lum = $gamma_table[ $lum ];
 
-				// Brightness and contrast (aalib formula):
-				// a = a * (contrast + 128) / 128 + bright.
+				/*
+				 * Brightness and contrast (aalib formula):
+				 * a = a * (contrast + 128) / 128 + bright.
+				 */
 				$lum = (int) round( $lum * ( $contrast + 128 ) / 128 + $bright );
 				$lum = max( 0, min( 255, $lum ) );
 
@@ -555,25 +565,29 @@ class Aalib {
 				}
 
 				if ( self::DITHER_FLOYD_S === $dither ) {
-					// Faithful port of aalib aarender.c aa_renderpalette() FS branch.
-					//
-					// For a 2×2 uniform pixel block (all 4 sub-pixels = $lum):
-					// block_sum = 4 * $lum
-					// i1|i2|i3|i4 != 0  iff  $lum != 0
-					//
-					// ZERO block: C computes esum = i1+i2+i3+i4 = 0, then
-					// esum = 0 - WEIGHT_TABLE[0] = 0.  Previous $esum is discarded.
-					// NON-ZERO block: spread $esum to next-row buffer, carry 7/16
-					// horizontally, add vertical error, then compute new $esum.
+					/*
+					 * Faithful port of aalib aarender.c aa_renderpalette() FS branch.
+					 *
+					 * For a 2×2 uniform pixel block (all 4 sub-pixels = $lum):
+					 * block_sum = 4 * $lum
+					 * i1|i2|i3|i4 != 0  iff  $lum != 0
+					 *
+					 * ZERO block: C computes esum = i1+i2+i3+i4 = 0, then
+					 * esum = 0 - WEIGHT_TABLE[0] = 0.  Previous $esum is discarded.
+					 * NON-ZERO block: spread $esum to next-row buffer, carry 7/16
+					 * horizontally, add vertical error, then compute new $esum.
+					 */
 					if ( 0 === $lum ) {
 						$esum = 0;
 						$row .= self::CHAR_TABLE[0];
 					} else {
-						// Spread previous $esum to next-row error buffer.
-						// aarender.c: errors[cur][x-2] += esum>>4        (1/16).
-						// errors[cur][x-1] += (5*esum)>>4  (5/16).
-						// errors[cur][x]    = (3*esum)>>4  (3/16, assignment).
-						// esum              = (7*esum)>>4  (7/16, horizontal).
+						/*
+						 * Spread previous $esum to next-row error buffer.
+						 * aarender.c: errors[cur][x-2] += esum>>4        (1/16).
+						 * errors[cur][x-1] += (5*esum)>>4  (5/16).
+						 * errors[cur][x]    = (3*esum)>>4  (3/16, assignment).
+						 * esum              = (7*esum)>>4  (7/16, horizontal).
+						 */
 						$fs_cur[ $x + $fs_off - 2 ] += ( $esum >> 4 );
 						$fs_cur[ $x + $fs_off - 1 ] += ( ( 5 * $esum ) >> 4 );
 						$fs_cur[ $x + $fs_off ]      = ( ( 3 * $esum ) >> 4 );
@@ -595,14 +609,18 @@ class Aalib {
 
 						$row .= self::CHAR_TABLE[ $avg ];
 
-						// New quantisation error = block_sum - character_weight.
-						// WEIGHT_TABLE[avg] = parameters[filltable[avg]].p[4] * 1020 / mval.
+						/*
+						 * New quantisation error = block_sum - character_weight.
+						 * WEIGHT_TABLE[avg] = parameters[filltable[avg]].p[4] * 1020 / mval.
+						 */
 						$esum = $block_sum - self::WEIGHT_TABLE[ $avg ];
 					}
 				} elseif ( self::DITHER_ERRORDISTRIB === $dither ) {
-					// aalib AA_ERRORDISTRIB: horizontal-only, pure integer.
-					// aarender.c: esum = (esum+2)>>2; then apply to all 4 sub-pixels.
-					// All 4 sub-pixels = $lum + $ed_adj; block_sum = 4*($lum + $ed_adj).
+					/*
+					 * aalib AA_ERRORDISTRIB: horizontal-only, pure integer.
+					 * aarender.c: esum = (esum+2)>>2; then apply to all 4 sub-pixels.
+					 * All 4 sub-pixels = $lum + $ed_adj; block_sum = 4*($lum + $ed_adj).
+					 */
 					$ed_adj  = ( $ed_acc + 2 ) >> 2;
 					$lum_adj = max( 0, min( 255, $lum + $ed_adj ) );
 					$row    .= self::CHAR_TABLE[ $lum_adj ];
@@ -610,8 +628,10 @@ class Aalib {
 				}
 			}
 
-			// End-of-row: flush remaining $esum to the next-row buffer
-			// (aarender.c post-row flush).
+			/*
+			 * End-of-row: flush remaining $esum to the next-row buffer
+			 * (aarender.c post-row flush).
+			 */
 			if ( self::DITHER_FLOYD_S === $dither ) {
 				if ( $width >= 2 ) {
 					$fs_cur[ $width - 2 + $fs_off ] += ( $esum >> 4 );

@@ -43,6 +43,30 @@ Install from the WordPress plugin directory, or drop the plugin folder into `wp-
 
 If `exec()` and `proc_open()` are both disabled on your host (common on managed WordPress platforms), the daemon controls are hidden. Your content is still fully accessible via the REST endpoint and the local proxy.
 
+## Selectors
+
+| Selector | Content |
+|----------|---------|
+| *(empty)* or `/` | Root menu |
+| `recent` | Last 10 posts |
+| `categories` | Category list |
+| `category/{slug}` | Posts in a category |
+| `post/{id}` | Individual post (by ID or slug) |
+| `tags` | Tag cloud menu |
+| `tag/{slug}` | Posts with a tag |
+| `authors` | Author list |
+| `author/{slug}` | Posts by an author |
+| `archives` | Archive menu |
+| `archives/{year}` | Year menu |
+| `archives/{year}/{month}` | Month post list |
+| `about` | About page |
+| `about-gopher` | Gopher protocol history document |
+| `search\t{query}` | Full-text search (Type-7) |
+| `gopher` | ASCII gopher art |
+| `secret` | Alias for `about-gopher` |
+
+Post documents render with FIGlet ASCII art headings, inline images converted to aalib ASCII art, and `[LINK: text → url]` substitutions for hyperlinks.
+
 ## Local proxy
 
 The local proxy lets you browse your site with any legacy Gopher client without opening a public TCP port. It's a zero-dependency Node.js script that listens locally and forwards selectors to the GopherPress REST endpoint over HTTP.
@@ -65,7 +89,7 @@ node gopher-proxy.js --url=https://yoursite.com --port=7071
 
 **Browse**
 
-Point any Gopher client at `gopher://localhost:7070` (or whichever port you chose). For example, with Lynx:
+Point any Gopher client at `gopher://localhost:7070`. For example, with Lynx:
 
 ```bash
 lynx gopher://localhost:7070
@@ -85,9 +109,10 @@ The proxy binds to `127.0.0.1` only — it is not reachable from other machines 
 **Prerequisites:** Composer, PHP 8.0+
 
 ```bash
-git clone https://github.com/gopherpress/gopherpress.git
+git clone https://github.com/emrikol/gopherpress.git
 cd gopherpress
 composer install
+npm install
 ```
 
 ### Scripts
@@ -97,7 +122,9 @@ composer test          # Run PHPUnit test suite
 composer test:coverage # Run tests with coverage report
 composer lint          # Run PHPCS (WordPress Coding Standards)
 composer lint:fix      # Run PHPCBF auto-fixer
+composer stan          # Run PHPStan static analysis
 composer dist          # Build distributable zip → dist/gopherpress-{version}.zip
+npm run lint:js        # Run ESLint
 ```
 
 ### Project structure
@@ -110,8 +137,9 @@ inc/
   class-daemon.php     # Daemon process management (start/stop/status)
   class-rest.php       # REST endpoint
   class-figlet.php     # FIGlet ASCII art renderer
-  class-aalib.php      # AAlib ASCII art renderer
+  class-aalib.php      # AAlib ASCII art renderer (images → ASCII)
   gopher-server.php    # Gopher TCP server (spawned as a child process)
+  polyfills.php        # WP function backports
 assets/
   admin.css            # Retro terminal admin styles
   admin.js             # Admin page JS (AJAX controls, live log polling)
@@ -120,21 +148,11 @@ proxy/
 tests/                 # PHPUnit test suite
 ```
 
-### Running tests
-
-```bash
-composer test
-```
-
 Tests use PHPUnit 11 with WordPress stubs — no running WordPress instance required.
 
-### Building a release
+## Contributing
 
-```bash
-composer dist
-```
-
-Produces `dist/gopherpress-{version}.zip` containing only the runtime files (no `vendor/`, `tests/`, or dev config).
+This is a personal project. Issues and pull requests are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
